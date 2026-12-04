@@ -1,4 +1,8 @@
 *{box-sizing:border-box} :root{--ink:#162f2b;--muted:#576963;--green:#12624e;--border:#d7dfd7;--paper:#f7f8f4;--pale:#e8f2e8;--mono:Consolas,"Courier New",monospace}
+.study-entries{display:flex;gap:10px;flex-wrap:wrap}.study-entries .sample-entry{flex:1 1 270px;font-size:14px;line-height:1.7}
+.execution-walk{margin:20px 0;padding:18px;background:#edf4f4;border:1px solid #c6d8d5;border-radius:10px;font-size:16px}
+.execution-walk h4,.solution-code h4{margin:0;font-size:16px}.walk-intro{margin:8px 0;color:#48645d}.walk-controls{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:14px 0}.walk-controls span{flex:1;font:14px/1.6 var(--mono);overflow-wrap:anywhere}.walk-state p{margin-top:12px;line-height:1.8}.walk-state table{width:100%;border-collapse:collapse}.walk-state th,.walk-state td{padding:9px 12px;border-bottom:1px solid #cfddda;text-align:left}.walk-state th{font-weight:600}.solution-code{margin:18px 0}.walk-controls button:disabled{opacity:.45;cursor:default}
+@media(max-width:530px){.execution-walk{padding:12px}.walk-controls span{flex-basis:100%;order:-1}}
 body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.6 "Segoe UI","Microsoft YaHei",Arial,sans-serif}
 button,select,input,textarea{font:inherit;color:inherit}button,select,summary{cursor:pointer}button{background:none;border:0}a{color:inherit;text-decoration:none}
 button:focus-visible,a:focus-visible,select:focus-visible,summary:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid #da971d;outline-offset:3px}

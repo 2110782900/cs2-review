@@ -6,7 +6,7 @@ const vm = require("node:vm");
 const assert = require("node:assert/strict");
 const context = vm.createContext({});
 const read = name => fs.readFileSync(path.join(__dirname,name),"utf8");
-const scripts = [...read("index.html").matchAll(/<script src="([^"]+)"><\/script>/g)].map(match=>match[1]);
+const scripts = [...read("index.html").matchAll(/<script src="([^"]+)"><\/script>/g)].map(match=>match[1].split("?")[0]);
 for(const name of scripts) {
   const compiled = new vm.Script(read(name), {filename:name});
   if(name !== "app.js") compiled.runInContext(context);
@@ -32,7 +32,14 @@ for(const topic of topics) {
       assert(hasText(q.lesson.concept) && hasText(q.lesson.basics),id+" 知识回顾缺失");
       assert(q.lesson.review.length>0 && q.lesson.review.every(p=>Number.isInteger(p.number) && p.number>0 && hasText(p.file) && hasText(p.title) && hasText(p.focus)),id+" 课件定位不完整");
       if(q.type==="choice")assert(Array.isArray(q.lesson.options) && q.lesson.options.length===q.choices.length && q.lesson.options.every(hasText),id+" 选项辨析缺失");
+      if(q.lesson.solutionCode)assert(hasText(q.lesson.solutionCode),id+" 参考代码为空");
+      if(q.lesson.trace) {
+        const trace=q.lesson.trace;
+        assert(hasText(trace.title) && trace.columns.length>0 && trace.columns.every(hasText),id+" 分步表格表头不完整");
+        assert(trace.frames.length>=2 && trace.frames.every(s=>hasText(s.label) && hasText(s.note) && s.rows.length && s.rows.every(row=>row.length===trace.columns.length && row.every(hasText))),id+" 分步状态不完整");
+      }
     }
+    if(q.codePractice)assert(q.classroom && hasText(q.code) && q.type==="long",id+" 代码练习配置不一致");
     assert(groups.has(q.group),id+" 知识点未在 groups 中登记");
     groups.set(q.group, groups.get(q.group)+1);
     assert(types.includes(q.type),id+" 题型不支持");

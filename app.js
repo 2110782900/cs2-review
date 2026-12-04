@@ -53,12 +53,16 @@ function pool() {
   return base.filter(q=>ui.section==="practice" || record(q.id).wrongBook);
 }
 function filtered(ignoreType=false) {
-  return pool().filter(q=>(ui.group==="all" || ui.group===q.group || (ui.group==="@io-samples" && q.sample)) && (ignoreType || ui.type==="all" || ui.type===q.type));
+  return pool().filter(q=>matchesGroup(q,ui.group) && (ignoreType || ui.type==="all" || ui.type===q.type));
+}
+function matchesGroup(q,group) {
+  return group==="all" || group===q.group || (group==="@io-samples" && q.sample)
+    || (group==="@classroom" && q.classroom) || (group==="@code" && q.codePractice);
 }
 function posKey(){return [ui.section,ui.topic,ui.type,ui.group].join("|");}
 function navigate(id) { ui.id=id; if(activeRound())activeRound().current=id;else db.position[posKey()]=id; save(); render(); }
 function restore() {
-  if(ui.group!=="all" && !pool().some(q=>q.group===ui.group || (ui.group==="@io-samples" && q.sample))) ui.group="all";
+  if(ui.group!=="all" && !pool().some(q=>matchesGroup(q,ui.group))) ui.group="all";
   const list=filtered();
   const saved=inRound()?activeRound()?.current:db.position[posKey()];
   ui.id=list.some(q=>q.id===saved)?saved:(list[0]?.id || "");
@@ -79,6 +83,12 @@ function showIoSamples() {
   pickingRound=false;restore();
 }
 $("io-samples").onclick=showIoSamples;
+function showCollection(group,topic=ui.topic) {
+  ui.section="practice";ui.topic=topic;ui.type="all";ui.group=group;
+  pickingRound=false;restore();
+}
+$("classroom-entry").onclick=()=>showCollection("@classroom");
+$("code-entry").onclick=()=>showCollection("@code");
 const button = (text,cls,act) => {const el=document.createElement("button");el.className=cls;el.textContent=text;el.onclick=act;return el;};
 function sideButton(id,number,title,count) {
   const b=button("","topic"+(id===ui.topic?" current":""),()=>selectTopic(id));
@@ -97,6 +107,13 @@ function renderHeader() {
   $("types").hidden=inRound();
   $("io-samples").hidden=ui.topic!=="io" || ui.section!=="practice" || ui.group==="@io-samples";
   if(ui.group==="@io-samples")$("work-title").textContent="I/O 课堂风格示例";
+  if(ui.group==="@classroom")$("work-title").textContent="课堂风格练习";
+  if(ui.group==="@code")$("work-title").textContent="代码分析与应用";
+  for(const [entry,flag,group,label] of [["classroom-entry","classroom","@classroom","课堂风格"],["code-entry","codePractice","@code","代码分析与应用"]]) {
+    const count=pool().filter(q=>q[flag]).length;
+    $(entry).hidden=ui.section!=="practice" || !count || ui.group===group;
+    $(entry).textContent=label+" · "+count+" 题"+(flag==="codePractice"?" · 读解、改错与分步解析":" · 已认可示例与本轮新增题");
+  }
   $("group").parentElement.hidden=inRound();
   $("topics").parentElement.hidden=inRound();
   if(inRound()) {
@@ -122,6 +139,8 @@ function renderHeader() {
   const groups=[...new Set(pool().map(q=>q.group))];
   $("group").replaceChildren(new Option("全部知识点","all"),...groups.map(g=>new Option(g,g)));
   if(pool().some(q=>q.sample))$("group").add(new Option("课堂风格示例 · 8 题","@io-samples"));
+  if(pool().some(q=>q.classroom))$("group").add(new Option("课堂风格 · 本轮更新","@classroom"));
+  if(pool().some(q=>q.codePractice))$("group").add(new Option("代码分析与应用","@code"));
   $("group").value=ui.group;
   $("types").replaceChildren();
   const base=filtered(true);
@@ -201,6 +220,22 @@ function settle(q,r) {
   }
   return '<section class="feedback"><div class="result-head"><h3>参考解析</h3><span class="verdict '+(pending?"":r.passed?"good":"bad")+'">'+(pending?"请对照要点完成自评":r.passed?"✓ 回答正确":"× 需要复习")+'</span></div><p class="explain">'+safe(q.explanation)+'</p><p class="reference">复习出处　'+safe(q.source)+'</p></section>';
 }
+function renderWalkthrough(container,walk) {
+  const section=document.createElement("section");section.className="execution-walk";
+  section.innerHTML='<h4>'+safe(walk.title)+'</h4><p class="walk-intro">逐步对照每条语句后的状态。</p><div class="walk-controls"></div><div class="walk-state" aria-live="polite"></div>';
+  const state=section.querySelector(".walk-state"),controls=section.querySelector(".walk-controls");
+  let step=0;
+  const prev=button("上一步","secondary",()=>{step--;show();});
+  const next=button("下一步","secondary",()=>{step++;show();});
+  const count=document.createElement("span");
+  controls.append(prev,count,next);
+  function show(){
+    const frame=walk.frames[step];prev.disabled=step===0;next.disabled=step===walk.frames.length-1;
+    count.textContent=(step+1)+" / "+walk.frames.length+" · "+frame.label;
+    state.innerHTML='<div class="table-scroll"><table><thead><tr>'+walk.columns.map(c=>'<th scope="col">'+safe(c)+'</th>').join("")+'</tr></thead><tbody>'+frame.rows.map(row=>'<tr>'+row.map((cell,i)=>i===0?'<th scope="row">'+safe(cell)+'</th>':'<td>'+safe(cell)+'</td>').join("")+'</tr>').join("")+'</tbody></table></div><p>'+safe(frame.note)+'</p>';
+  }
+  show();container.append(section);return section;
+}
 function renderQuestion(list) {
   const card=$("question"),q=byId.get(ui.id),index=list.findIndex(x=>x.id===ui.id);
   if(!q || index<0) {
@@ -223,6 +258,17 @@ function renderQuestion(list) {
     tip.className="whale-tip";
     tip.innerHTML='<img src="assets/whale.jpg" alt=""><div><strong>小鲸娘 · 易错提醒</strong><p>'+safe(q.tip)+'</p></div>';
     const feedback=card.querySelector(".feedback");
+    if(q.lesson?.solutionCode) {
+      const solution=document.createElement("section");solution.className="solution-code";
+      const title=document.createElement("h4");title.textContent="参考代码 · 教学片段";
+      const pre=document.createElement("pre");pre.className="question-code";
+      const code=document.createElement("code");code.textContent=q.lesson.solutionCode;pre.append(code);
+      solution.append(title,pre);feedback.querySelector(".review-guide")?.before(solution);
+    }
+    if(q.lesson?.trace) {
+      const walk=renderWalkthrough(feedback,q.lesson.trace);
+      feedback.querySelector(".review-guide")?.before(walk);
+    }
     feedback.append(tip);
     if(r.passed===false && ui.section!=="drill" && related(q).length) {
       feedback.append(button("练同考点的题 →","secondary drill-link",()=>startDrill(q)));
@@ -383,7 +429,15 @@ function render(){
   if(showQuestion)renderQuestion(list);else $("question").replaceChildren();
   renderMap(showQuestion?list:[]);
 }
-if(location.hash==="#io-samples") {
-  showIoSamples();
-  try { history.replaceState(null,"",location.href.split("#")[0]); } catch { /* The file reader may disallow replacing its URL. */ }
-} else restore();
+function applyDeepLink() {
+  const deepLink=location.hash;
+  if(["#classroom","#code-practice","#dup2-detail"].includes(deepLink)) {
+    showCollection(deepLink==="#classroom"?"@classroom":"@code",deepLink==="#dup2-detail"?"io":"*");
+    if(deepLink==="#dup2-detail")navigate("code-io-02");
+  } else if(deepLink==="#io-samples")showIoSamples();
+  else return false;
+  try { history.replaceState(null,"",location.href.split("#")[0]); } catch { /* Local reader may restrict history. */ }
+  return true;
+}
+window.addEventListener("hashchange",applyDeepLink);
+if(!applyDeepLink())restore();

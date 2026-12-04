@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#f7f8f4"><title>系统研习室 · 计算机系统基础 II</title>
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=20261204-code1">
 </head>
 <body>
 <header class="top"><div class="wrap top-in">
@@ -30,6 +30,7 @@
 <section class="work" aria-label="练习区">
 <div class="work-head"><h2 id="work-title">专题练习</h2><label class="select-label"><span class="sr">筛选知识点</span><select id="group"></select></label></div>
 <div class="tabs" id="types" aria-label="题型筛选"></div>
+<div class="study-entries" aria-label="本轮更新的练习"><button id="classroom-entry" class="sample-entry" hidden>课堂风格练习</button><button id="code-entry" class="sample-entry" hidden>代码分析与应用</button></div>
 <button id="io-samples" class="sample-entry" hidden>试做 8 道课堂风格示例 · 含详细解析与笔记</button>
 <section id="round-panel" class="round-panel" hidden aria-label="本轮练习"></section>
 <article id="question" class="qcard" aria-live="polite"></article>
@@ -45,5 +46,7 @@
 <script src="bank/io-samples.js"></script>
 <script src="bank/net.js"></script>
 <script src="bank/conc.js"></script>
-<script src="app.js"></script>
+<script src="bank/classroom.js"></script>
+<script src="bank/code-practice.js"></script>
+<script src="app.js?v=20261204-code1"></script>
 </body></html>
