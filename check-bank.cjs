@@ -27,7 +27,7 @@ for(const topic of topics) {
     ids.add(id);
     assert([q.prompt,q.explanation,q.source].every(hasText),id+" 题干、解析或出处缺失");
     assert(hasText(q.tip),id+" 缺少逐题易错提醒 tip");
-    if(["ecf","vm","io"].includes(topic.id)) assert(q.lesson,id+" 缺少逐题知识回顾");
+    if(["ecf","vm","io","net"].includes(topic.id)) assert(q.lesson,id+" 缺少逐题知识回顾");
     if(q.lesson) {
       assert(hasText(q.lesson.concept) && hasText(q.lesson.basics),id+" 知识回顾缺失");
       assert(q.lesson.review.length>0 && q.lesson.review.every(p=>Number.isInteger(p.number) && p.number>0 && hasText(p.file) && hasText(p.title) && hasText(p.focus)),id+" 课件定位不完整");
@@ -71,3 +71,11 @@ for(const topic of topics) {
   console.log(topic.number,topic.title,topic.questions.length+" 题",counts);
 }
 console.log("校验通过："+topics.length+" 个专题，"+ids.size+" 个独立题号。");
+const archivedIds=new Set();
+for(const topic of topics) {
+  for(const q of topic.archivedQuestions || []) {
+    assert(!ids.has(q.id) && !archivedIds.has(q.id),"历史题号冲突："+q.id);
+    archivedIds.add(q.id);
+  }
+  for(const q of topic.questions)if(q.previousId)assert((topic.archivedQuestions || []).some(old=>old.id===q.previousId),q.id+" 旧版题位不存在");
+}

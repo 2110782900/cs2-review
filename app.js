@@ -6,7 +6,7 @@ const topicCopy = {
   vm:["VIRTUAL MEMORY","从虚拟地址到物理地址，沿着一次访存练透页表、TLB 与内存分配。","MMU","虚拟地址 VA","物理地址 PA"],
   ecf:["EXCEPTIONAL CONTROL FLOW","追踪控制流的每一次转移，推演异常、进程与信号。","CPU","异常入口","控制转移"],
   io:["SYSTEM-LEVEL I/O","沿着文件描述符追踪一次读写，理解文件共享与重定向。","I/O","文件描述符","打开文件表"],
-  net:["NETWORK PROGRAMMING","从地址解析走到一次 HTTP 事务，梳理客户端与服务器的调用顺序。","TCP","客户端","服务器"],
+  net:["NETWORK PROGRAMMING","先分清概念，再逐步读懂连接、Echo 与 Tiny 静态服务代码。","TCP","客户端","服务器"],
   conc:["CONCURRENT PROGRAMMING","追踪交错执行的顺序，用信号量验证共享状态与同步条件。","SEM","线程 A","线程 B"]
 };
 const kind = {all:"全部",choice:"选择题",fill:"填空题",long:"大题"};
@@ -23,7 +23,8 @@ function save() {
 }
 topics.sort((a,b)=>a.number.localeCompare(b.number));
 const allQuestions = topics.flatMap(t=>t.questions);
-const byId = new Map(allQuestions.map(q=>[q.id,q]));
+// Archived questions remain available to an already saved practice round, but are not counted as current questions.
+const byId = new Map([...allQuestions,...topics.flatMap(t=>t.archivedQuestions || [])].map(q=>[q.id,q]));
 const ui = {section:"practice",topic:"vm",type:"all",group:"all",id:""};
 db.rounds ||= {};
 function applyPaper(value) {
@@ -247,6 +248,11 @@ function renderQuestion(list) {
   const remove=!inRound() && r.wrongBook && r.passed && r.submitted?'<button class="secondary" id="remove">移出错题本</button>':"";
   card.innerHTML='<div class="qhead"><div class="tags"><span class="kind">'+kind[q.type]+'</span>'+safe(q.group)+'</div><span class="ordinal"><strong>'+ordinal(index+1)+'</strong> / '+ordinal(list.length)+'</span></div><h3 class="prompt">'+safe(q.prompt)+'</h3>'+(q.type==="choice"?renderOptions(q,r):renderFields(q,r))+'<p id="notice" class="notice" role="status"></p><div class="qfoot"><div><button class="primary" id="submit">'+(r.submitted?"重新作答":"提交答案")+'</button> '+remove+'</div><div class="paging"><button class="page-btn" id="prev">上一题</button><button class="page-btn" id="next">下一题</button></div></div>'+(r.submitted?settle(q,r):"");
   if(q.tables?.length) card.querySelector(".prompt").after(renderTables(q));
+  if(q.previousId && (db.records[q.previousId] || db.notes?.[q.previousId])) {
+    const revision=document.createElement("p");revision.className="revision-note";
+    revision.textContent="网络专题已改版：本题重新作答。旧版记录保留，可在下方笔记区回看；其他专题进度不受影响。";
+    card.querySelector(".qhead").after(revision);
+  }
   if(q.code) {
     const pre=document.createElement("pre");
     pre.className="question-code";
@@ -313,6 +319,16 @@ function renderNotebook(q,card) {
   note.className="notebook";
     note.innerHTML='<summary>我的题目笔记'+(db.notes[q.id]?' · 已有记录':'')+'</summary><label for="personal-note">记下你卡住的一步，或用自己的话解释原理。</label><textarea id="personal-note" rows="4" placeholder="例如：这一问用到了哪个条件？我在哪一步弄混了？下次怎样检查？"></textarea><div class="note-actions"><span id="note-status" role="status">笔记保存在本机浏览器</span><button class="secondary" id="export-note">导出这题笔记</button></div>';
   card.append(note);
+  const previous=q.previousId && byId.get(q.previousId);
+  const prior=previous && db.records[previous.id];
+  const priorNote=previous && db.notes[previous.id];
+  if(previous && (prior || priorNote)) {
+    const history=document.createElement("details");history.className="legacy-note";
+    const response=previous.type==="choice" ? (prior?.choice!=null?previous.choices[prior.choice]:"尚未选择") : (prior?.values || []).join("\n");
+    const status=prior?.passed===true?"旧版已答对":prior?.passed===false?"旧版需复习":"旧版草稿";
+    history.innerHTML='<summary>回看旧版作答与笔记（'+safe(previous.id)+'）</summary><p>'+safe(status)+' · 旧版结果不用于新版判分</p><p><strong>旧版题干</strong> '+safe(previous.prompt)+'</p><p class="explain"><strong>当时的作答</strong>\n'+safe(response || "尚未作答")+'</p><p class="explain"><strong>旧版笔记</strong>\n'+safe(priorNote || "尚无笔记")+'</p>';
+    note.append(history);
+  }
   $("personal-note").value=db.notes[q.id] || "";
   $("personal-note").oninput=e=>{
     db.notes[q.id]=e.target.value;
@@ -359,9 +375,12 @@ function backToSource(round) {
   restore();
   if(filtered().some(q=>q.id===target.id))navigate(target.id);
   else if(byId.has(target.id)) {
+    const topic=topics.find(t=>t.questions.some(q=>q.id===target.id)
+      || (t.archivedQuestions || []).some(q=>q.id===target.id));
+    const current=topic?.questions.find(q=>q.id===target.id || q.previousId===target.id);
     ui.section="practice";
-    selectTopic(topics.find(t=>t.questions.some(q=>q.id===target.id)).id);
-    navigate(target.id);
+    selectTopic(topic?.id || "*");
+    if(current)navigate(current.id);
   }
   $("question").scrollIntoView({block:"start"});
 }
@@ -431,7 +450,9 @@ function render(){
 }
 function applyDeepLink() {
   const deepLink=location.hash;
-  if(["#classroom","#code-practice","#dup2-detail"].includes(deepLink)) {
+  if(deepLink==="#network") {
+    ui.section="practice";pickingRound=false;selectTopic("net");
+  } else if(["#classroom","#code-practice","#dup2-detail"].includes(deepLink)) {
     showCollection(deepLink==="#classroom"?"@classroom":"@code",deepLink==="#dup2-detail"?"io":"*");
     if(deepLink==="#dup2-detail")navigate("code-io-02");
   } else if(deepLink==="#io-samples")showIoSamples();
