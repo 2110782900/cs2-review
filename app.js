@@ -59,7 +59,7 @@ function filtered(ignoreType=false) {
 function matchesGroup(q,group) {
   return group==="all" || group===q.group || (group==="@io-samples" && q.sample)
     || (group==="@classroom" && q.classroom) || (group==="@code" && q.codePractice)
-    || (group==="@socket" && q.socketBasics);
+    || (group==="@socket" && q.socketBasics) || (group==="@textbook" && q.textbookSelected);
 }
 function posKey(){return [ui.section,ui.topic,ui.type,ui.group].join("|");}
 function navigate(id) { ui.id=id; if(activeRound())activeRound().current=id;else db.position[posKey()]=id; save(); render(); }
@@ -92,6 +92,7 @@ function showCollection(group,topic=ui.topic) {
 $("classroom-entry").onclick=()=>showCollection("@classroom");
 $("code-entry").onclick=()=>showCollection("@code");
 $("socket-entry").onclick=()=>showCollection("@socket","net");
+$("textbook-entry").onclick=()=>showCollection("@textbook","net");
 const button = (text,cls,act) => {const el=document.createElement("button");el.className=cls;el.textContent=text;el.onclick=act;return el;};
 function sideButton(id,number,title,count) {
   const b=button("","topic"+(id===ui.topic?" current":""),()=>selectTopic(id));
@@ -110,6 +111,11 @@ function renderHeader() {
   $("types").hidden=inRound();
   $("io-samples").hidden=ui.topic!=="io" || ui.section!=="practice" || ui.group==="@io-samples";
   $("socket-entry").hidden=ui.topic!=="net" || ui.section!=="practice" || ui.group==="@socket";
+  $("textbook-entry").hidden=ui.topic!=="net" || ui.section!=="practice" || ui.group==="@textbook";
+  if(ui.group==="@textbook") {
+    $("work-title").textContent="CSAPP 对照练习";
+    $("intro").textContent="从 4 道教材原题选编 8 个步骤：地址转换、HTTP 请求观察、内容类型与静态文件发送。题源区区分原题任务和本题改编；书页与 PDF 页序分别标注。";
+  }
   if(ui.group==="@socket") {
     $("work-title").textContent="套接字入门同步练习";
     $("intro").textContent="每次先练 4 题：对象与地址、连接与接待、读写与收尾。先预测，再看解析；卡住时可用「不会，加入错题」查看讲解。";
@@ -150,6 +156,7 @@ function renderHeader() {
   if(pool().some(q=>q.classroom))$("group").add(new Option("课堂风格 · 本轮更新","@classroom"));
   if(pool().some(q=>q.codePractice))$("group").add(new Option("代码分析与应用","@code"));
   if(pool().some(q=>q.socketBasics))$("group").add(new Option("套接字入门同步练习 · 12 题","@socket"));
+  if(pool().some(q=>q.textbookSelected))$("group").add(new Option("CSAPP 对照练习 · 8 题","@textbook"));
   $("group").value=ui.group;
   $("types").replaceChildren();
   const base=filtered(true);
@@ -256,6 +263,12 @@ function renderQuestion(list) {
   const remove=!inRound() && r.wrongBook && r.passed && r.submitted?'<button class="secondary" id="remove">移出错题本</button>':"";
   card.innerHTML='<div class="qhead"><div class="tags"><span class="kind">'+kind[q.type]+'</span>'+safe(q.group)+'</div><span class="ordinal"><strong>'+ordinal(index+1)+'</strong> / '+ordinal(list.length)+'</span></div><h3 class="prompt">'+safe(q.prompt)+'</h3>'+(q.type==="choice"?renderOptions(q,r):renderFields(q,r))+'<p id="notice" class="notice" role="status"></p><div class="qfoot"><div><button class="primary" id="submit">'+(r.submitted?"重新作答":"提交答案")+'</button> '+remove+'</div><div class="paging"><button class="page-btn" id="prev">上一题</button><button class="page-btn" id="next">下一题</button></div></div>'+(r.submitted?settle(q,r):"");
   if(q.tables?.length) card.querySelector(".prompt").after(renderTables(q));
+  if(q.lesson?.textbook) {
+    const book=q.lesson.textbook;
+    const provenance=document.createElement("details");provenance.className="lesson-block textbook-source";
+    provenance.innerHTML='<summary>教材题源 · '+safe(book.kind)+' '+safe(book.exercise)+' · 选编说明</summary><p>'+safe(book.edition)+'<br>书页 '+book.printedPage+' · 所供 PDF 第 '+book.pdfPage+' 页</p><p><strong>原题任务：</strong>'+safe(book.task)+'</p><p><strong>本题改编：</strong>'+safe(book.adaptation)+'</p>';
+    card.querySelector(".prompt").before(provenance);
+  }
   if(q.previousId && (db.records[q.previousId] || db.notes?.[q.previousId])) {
     const revision=document.createElement("p");revision.className="revision-note";
     revision.textContent="网络专题已改版：本题重新作答。旧版记录保留，可在下方笔记区回看；其他专题进度不受影响。";
@@ -458,7 +471,9 @@ function render(){
 }
 function applyDeepLink() {
   const deepLink=location.hash;
-  if(deepLink==="#socket-basics") {
+  if(deepLink==="#textbook-network") {
+    showCollection("@textbook","net");
+  } else if(deepLink==="#socket-basics") {
     showCollection("@socket","net");
   } else if(deepLink==="#network") {
     ui.section="practice";pickingRound=false;selectTopic("net");

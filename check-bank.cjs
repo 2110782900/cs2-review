@@ -40,6 +40,11 @@ for(const topic of topics) {
       }
     }
     if(q.codePractice)assert(q.classroom && hasText(q.code) && q.type==="long",id+" 代码练习配置不一致");
+    if(q.textbookSelected) {
+      const b=q.lesson?.textbook;
+      assert(b && [b.edition,b.exercise,b.kind,b.task,b.adaptation].every(hasText),id+" 教材题源或改编说明缺失");
+      assert(Number.isInteger(b.printedPage) && b.printedPage>0 && Number.isInteger(b.pdfPage) && b.pdfPage>0,id+" 教材页码缺失");
+    }
     assert(groups.has(q.group),id+" 知识点未在 groups 中登记");
     groups.set(q.group, groups.get(q.group)+1);
     assert(types.includes(q.type),id+" 题型不支持");
