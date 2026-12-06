@@ -56,14 +56,29 @@ function pool() {
 function filtered(ignoreType=false) {
   return pool().filter(q=>matchesGroup(q,ui.group) && (ignoreType || ui.type==="all" || ui.type===q.type));
 }
+// Navigation categories only; keep fine-grained question groups for related practice.
+const networkSections = [
+  {id:"@net-base",label:"网络基础与地址",groups:["网络与客户端服务器","地址、字节序与域名"]},
+  {id:"@net-sockets",label:"套接字编程（含入门与 Echo）",groups:["连接与套接字流程","地址转换与辅助函数","Echo 客户端与服务器","套接字入门·对象与地址","套接字入门·连接与接待","套接字入门·读写与收尾"]},
+  {id:"@net-web",label:"HTTP 与 Tiny 静态服务",groups:["HTTP 与 Tiny 静态服务"]}
+];
 function matchesGroup(q,group) {
   return group==="all" || group===q.group || (group==="@io-samples" && q.sample)
     || (group==="@classroom" && q.classroom) || (group==="@code" && q.codePractice)
-    || (group==="@socket" && q.socketBasics) || (group==="@textbook" && q.textbookSelected);
+    || (group==="@socket" && q.socketBasics) || (group==="@textbook" && q.textbookSelected)
+    || !!networkSections.find(s=>s.id===group)?.groups.includes(q.group);
 }
 function posKey(){return [ui.section,ui.topic,ui.type,ui.group].join("|");}
 function navigate(id) { ui.id=id; if(activeRound())activeRound().current=id;else db.position[posKey()]=id; save(); render(); }
 function restore() {
+  if(ui.topic==="net" && !inRound()) {
+    const merged=networkSections.find(s=>s.groups.includes(ui.group));
+    if(merged) {
+      const previous=db.position[posKey()];
+      ui.group=merged.id;
+      if(previous)db.position[posKey()]=previous;
+    }
+  }
   if(ui.group!=="all" && !pool().some(q=>matchesGroup(q,ui.group))) ui.group="all";
   const list=filtered();
   const saved=inRound()?activeRound()?.current:db.position[posKey()];
@@ -106,7 +121,8 @@ function renderHeader() {
   $("title").textContent=wrong && !t?"错题本":t?.title || "综合练习";
   $("topic-code").textContent=t?"专题 "+t.number:wrong?"学习记录":"期末复习";
   ["topic-en","intro","chip-text","diagram-a","diagram-b"].forEach((id,i)=>$(id).textContent=copy[i]);
-  $("hero-meta").innerHTML="<span>"+pool().length+" 道"+(wrong?"错题":"练习")+"</span><span>"+new Set(pool().map(q=>q.group)).size+" 个知识点组</span>";
+  const groupCount=ui.topic==="net"?networkSections.filter(s=>pool().some(q=>matchesGroup(q,s.id))).length:new Set(pool().map(q=>q.group)).size;
+  $("hero-meta").innerHTML="<span>"+pool().length+" 道"+(wrong?"错题":"练习")+"</span><span>"+groupCount+" 个知识点组</span>";
   $("work-title").textContent=wrong?"错题重练":"专题练习";
   $("types").hidden=inRound();
   $("io-samples").hidden=ui.topic!=="io" || ui.section!=="practice" || ui.group==="@io-samples";
@@ -125,7 +141,7 @@ function renderHeader() {
   if(ui.group==="@code")$("work-title").textContent="代码分析与应用";
   for(const [entry,flag,group,label] of [["classroom-entry","classroom","@classroom","课堂风格"],["code-entry","codePractice","@code","代码分析与应用"]]) {
     const count=pool().filter(q=>q[flag]).length;
-    $(entry).hidden=ui.section!=="practice" || !count || ui.group===group;
+    $(entry).hidden=ui.section!=="practice" || !count || ui.group===group || ui.topic==="net";
     $(entry).textContent=label+" · "+count+" 题"+(flag==="codePractice"?" · 读解、改错与分步解析":" · 已认可示例与本轮新增题");
   }
   $("group").parentElement.hidden=inRound();
@@ -150,6 +166,15 @@ function renderHeader() {
   $("done-count").textContent=done;$("total-count").textContent=" / "+total+" 题";
   $("progress").style.width=(total?done/total*100:0)+"%";
   $("progress-note").textContent=storageWarn?"本次进度仅在当前页面保留。":"已完成批改 · 进度保存在本机";
+  if(ui.topic==="net") {
+    $("group").replaceChildren(new Option("全部知识点","all"));
+    for(const s of networkSections) {
+      const count=pool().filter(q=>matchesGroup(q,s.id)).length;
+      if(count)$("group").add(new Option(s.label+" · "+count+" 题",s.id));
+    }
+    const collectionLabels={"@socket":"套接字入门同步练习","@textbook":"CSAPP 对照练习","@classroom":"课堂风格","@code":"代码分析与应用"};
+    if(collectionLabels[ui.group])$("group").add(new Option("当前："+collectionLabels[ui.group],ui.group));
+  } else {
   const groups=[...new Set(pool().map(q=>q.group))];
   $("group").replaceChildren(new Option("全部知识点","all"),...groups.map(g=>new Option(g,g)));
   if(pool().some(q=>q.sample))$("group").add(new Option("课堂风格示例 · 8 题","@io-samples"));
@@ -157,6 +182,7 @@ function renderHeader() {
   if(pool().some(q=>q.codePractice))$("group").add(new Option("代码分析与应用","@code"));
   if(pool().some(q=>q.socketBasics))$("group").add(new Option("套接字入门同步练习 · 12 题","@socket"));
   if(pool().some(q=>q.textbookSelected))$("group").add(new Option("CSAPP 对照练习 · 8 题","@textbook"));
+  }
   $("group").value=ui.group;
   $("types").replaceChildren();
   const base=filtered(true);
