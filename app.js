@@ -58,7 +58,8 @@ function filtered(ignoreType=false) {
 }
 function matchesGroup(q,group) {
   return group==="all" || group===q.group || (group==="@io-samples" && q.sample)
-    || (group==="@classroom" && q.classroom) || (group==="@code" && q.codePractice);
+    || (group==="@classroom" && q.classroom) || (group==="@code" && q.codePractice)
+    || (group==="@socket" && q.socketBasics);
 }
 function posKey(){return [ui.section,ui.topic,ui.type,ui.group].join("|");}
 function navigate(id) { ui.id=id; if(activeRound())activeRound().current=id;else db.position[posKey()]=id; save(); render(); }
@@ -90,6 +91,7 @@ function showCollection(group,topic=ui.topic) {
 }
 $("classroom-entry").onclick=()=>showCollection("@classroom");
 $("code-entry").onclick=()=>showCollection("@code");
+$("socket-entry").onclick=()=>showCollection("@socket","net");
 const button = (text,cls,act) => {const el=document.createElement("button");el.className=cls;el.textContent=text;el.onclick=act;return el;};
 function sideButton(id,number,title,count) {
   const b=button("","topic"+(id===ui.topic?" current":""),()=>selectTopic(id));
@@ -107,6 +109,11 @@ function renderHeader() {
   $("work-title").textContent=wrong?"错题重练":"专题练习";
   $("types").hidden=inRound();
   $("io-samples").hidden=ui.topic!=="io" || ui.section!=="practice" || ui.group==="@io-samples";
+  $("socket-entry").hidden=ui.topic!=="net" || ui.section!=="practice" || ui.group==="@socket";
+  if(ui.group==="@socket") {
+    $("work-title").textContent="套接字入门同步练习";
+    $("intro").textContent="每次先练 4 题：对象与地址、连接与接待、读写与收尾。先预测，再看解析；卡住时可用「不会，加入错题」查看讲解。";
+  }
   if(ui.group==="@io-samples")$("work-title").textContent="I/O 课堂风格示例";
   if(ui.group==="@classroom")$("work-title").textContent="课堂风格练习";
   if(ui.group==="@code")$("work-title").textContent="代码分析与应用";
@@ -142,6 +149,7 @@ function renderHeader() {
   if(pool().some(q=>q.sample))$("group").add(new Option("课堂风格示例 · 8 题","@io-samples"));
   if(pool().some(q=>q.classroom))$("group").add(new Option("课堂风格 · 本轮更新","@classroom"));
   if(pool().some(q=>q.codePractice))$("group").add(new Option("代码分析与应用","@code"));
+  if(pool().some(q=>q.socketBasics))$("group").add(new Option("套接字入门同步练习 · 12 题","@socket"));
   $("group").value=ui.group;
   $("types").replaceChildren();
   const base=filtered(true);
@@ -450,7 +458,9 @@ function render(){
 }
 function applyDeepLink() {
   const deepLink=location.hash;
-  if(deepLink==="#network") {
+  if(deepLink==="#socket-basics") {
+    showCollection("@socket","net");
+  } else if(deepLink==="#network") {
     ui.section="practice";pickingRound=false;selectTopic("net");
   } else if(["#classroom","#code-practice","#dup2-detail"].includes(deepLink)) {
     showCollection(deepLink==="#classroom"?"@classroom":"@code",deepLink==="#dup2-detail"?"io":"*");
