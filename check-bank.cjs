@@ -45,6 +45,12 @@ for(const topic of topics) {
       assert(b && [b.edition,b.exercise,b.kind,b.task,b.adaptation].every(hasText),id+" 教材题源或改编说明缺失");
       assert(Number.isInteger(b.printedPage) && b.printedPage>0 && Number.isInteger(b.pdfPage) && b.pdfPage>0,id+" 教材页码缺失");
     }
+    if(q.examSelected) {
+      const s=q.examSource;
+      assert(s && [s.document,s.kind,s.question,s.adaptation].every(hasText),id+" 题单来源或整理说明缺失");
+      assert(Number.isInteger(s.page) && s.page>0,id+" 原资料页序缺失");
+      assert(q.lesson && q.lesson.review.length,id+" 选编题缺少课件定位");
+    }
     assert(groups.has(q.group),id+" 知识点未在 groups 中登记");
     groups.set(q.group, groups.get(q.group)+1);
     assert(types.includes(q.type),id+" 题型不支持");

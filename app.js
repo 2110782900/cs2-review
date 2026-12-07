@@ -66,6 +66,7 @@ function matchesGroup(q,group) {
   return group==="all" || group===q.group || (group==="@io-samples" && q.sample)
     || (group==="@classroom" && q.classroom) || (group==="@code" && q.codePractice)
     || (group==="@socket" && q.socketBasics) || (group==="@textbook" && q.textbookSelected)
+    || (group==="@exam" && q.examSelected)
     || !!networkSections.find(s=>s.id===group)?.groups.includes(q.group);
 }
 function posKey(){return [ui.section,ui.topic,ui.type,ui.group].join("|");}
@@ -108,6 +109,7 @@ $("classroom-entry").onclick=()=>showCollection("@classroom");
 $("code-entry").onclick=()=>showCollection("@code");
 $("socket-entry").onclick=()=>showCollection("@socket","net");
 $("textbook-entry").onclick=()=>showCollection("@textbook","net");
+$("exam-entry").onclick=()=>showCollection("@exam","*");
 const button = (text,cls,act) => {const el=document.createElement("button");el.className=cls;el.textContent=text;el.onclick=act;return el;};
 function sideButton(id,number,title,count) {
   const b=button("","topic"+(id===ui.topic?" current":""),()=>selectTopic(id));
@@ -128,6 +130,12 @@ function renderHeader() {
   $("io-samples").hidden=ui.topic!=="io" || ui.section!=="practice" || ui.group==="@io-samples";
   $("socket-entry").hidden=ui.topic!=="net" || ui.section!=="practice" || ui.group==="@socket";
   $("textbook-entry").hidden=ui.topic!=="net" || ui.section!=="practice" || ui.group==="@textbook";
+  $("exam-entry").hidden=ui.section!=="practice" || ui.group==="@exam";
+  $("exam-entry").textContent="两套资料选编 · "+allQuestions.filter(q=>q.examSelected).length+" 题 · 题单与回忆题";
+  if(ui.group==="@exam") {
+    $("work-title").textContent="题单与回忆题选编";
+    $("intro").textContent="从两份提供资料中筛选计基2相关题目。保留原有题库与记录；每题标明原题位置、补充条件和整理方式。手写回忆未给出的小题与模糊内容不作原题录入。";
+  }
   if(ui.group==="@textbook") {
     $("work-title").textContent="CSAPP 对照练习";
     $("intro").textContent="从 4 道教材原题选编 8 个步骤：地址转换、HTTP 请求观察、内容类型与静态文件发送。题源区区分原题任务和本题改编；书页与 PDF 页序分别标注。";
@@ -172,7 +180,7 @@ function renderHeader() {
       const count=pool().filter(q=>matchesGroup(q,s.id)).length;
       if(count)$("group").add(new Option(s.label+" · "+count+" 题",s.id));
     }
-    const collectionLabels={"@socket":"套接字入门同步练习","@textbook":"CSAPP 对照练习","@classroom":"课堂风格","@code":"代码分析与应用"};
+    const collectionLabels={"@socket":"套接字入门同步练习","@textbook":"CSAPP 对照练习","@classroom":"课堂风格","@code":"代码分析与应用","@exam":"题单与回忆题选编"};
     if(collectionLabels[ui.group])$("group").add(new Option("当前："+collectionLabels[ui.group],ui.group));
   } else {
   const groups=[...new Set(pool().map(q=>q.group))];
@@ -182,6 +190,7 @@ function renderHeader() {
   if(pool().some(q=>q.codePractice))$("group").add(new Option("代码分析与应用","@code"));
   if(pool().some(q=>q.socketBasics))$("group").add(new Option("套接字入门同步练习 · 12 题","@socket"));
   if(pool().some(q=>q.textbookSelected))$("group").add(new Option("CSAPP 对照练习 · 8 题","@textbook"));
+  if(pool().some(q=>q.examSelected))$("group").add(new Option("题单与回忆题选编","@exam"));
   }
   $("group").value=ui.group;
   $("types").replaceChildren();
@@ -243,7 +252,7 @@ function renderOptions(q,r) {
 }
 function renderTables(q) {
   const context=document.createElement("section");
-  context.className="data-section";
+  context.className="data-section"+(q.examSelected?" exam-data":"");
   const tableHtml=q.tables.map(t=>'<div class="table-scroll"><table><caption>'+safe(t.title)+'</caption><thead><tr>'+
     t.columns.map(c=>'<th scope="col">'+safe(c)+'</th>').join("")+'</tr></thead><tbody>'+
     t.rows.map(row=>'<tr>'+row.map((cell,i)=>i===0?'<th scope="row">'+safe(cell)+'</th>':'<td>'+safe(cell)+'</td>').join("")+'</tr>').join("")+
@@ -289,6 +298,12 @@ function renderQuestion(list) {
   const remove=!inRound() && r.wrongBook && r.passed && r.submitted?'<button class="secondary" id="remove">移出错题本</button>':"";
   card.innerHTML='<div class="qhead"><div class="tags"><span class="kind">'+kind[q.type]+'</span>'+safe(q.group)+'</div><span class="ordinal"><strong>'+ordinal(index+1)+'</strong> / '+ordinal(list.length)+'</span></div><h3 class="prompt">'+safe(q.prompt)+'</h3>'+(q.type==="choice"?renderOptions(q,r):renderFields(q,r))+'<p id="notice" class="notice" role="status"></p><div class="qfoot"><div><button class="primary" id="submit">'+(r.submitted?"重新作答":"提交答案")+'</button> '+remove+'</div><div class="paging"><button class="page-btn" id="prev">上一题</button><button class="page-btn" id="next">下一题</button></div></div>'+(r.submitted?settle(q,r):"");
   if(q.tables?.length) card.querySelector(".prompt").after(renderTables(q));
+  if(q.examSource) {
+    const source=q.examSource;
+    const provenance=document.createElement("details");provenance.className="lesson-block exam-source";
+    provenance.innerHTML='<summary>题目来源 · '+safe(source.kind)+' · '+safe(source.question)+'</summary><p>'+safe(source.document)+' · PDF 第 '+safe(source.page)+' 页</p><p><strong>整理说明：</strong>'+safe(source.adaptation)+'</p><p>参考答案由本站依据课件推导，不是原卷附带的官方答案。</p>';
+    card.querySelector(".prompt").before(provenance);
+  }
   if(q.lesson?.textbook) {
     const book=q.lesson.textbook;
     const provenance=document.createElement("details");provenance.className="lesson-block textbook-source";
@@ -497,7 +512,9 @@ function render(){
 }
 function applyDeepLink() {
   const deepLink=location.hash;
-  if(deepLink==="#textbook-network") {
+  if(deepLink==="#exam-papers") {
+    showCollection("@exam","*");
+  } else if(deepLink==="#textbook-network") {
     showCollection("@textbook","net");
   } else if(deepLink==="#socket-basics") {
     showCollection("@socket","net");
