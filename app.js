@@ -23,6 +23,7 @@ function save() {
 }
 topics.sort((a,b)=>a.number.localeCompare(b.number));
 const allQuestions = topics.flatMap(t=>t.questions);
+const correctionIds = new Set((topics.find(t=>t.id==="net")?.questions || []).filter(q=>q.type==="long").map(q=>q.id));
 // Archived questions remain available to an already saved practice round, but are not counted as current questions.
 const byId = new Map([...allQuestions,...topics.flatMap(t=>t.archivedQuestions || [])].map(q=>[q.id,q]));
 const ui = {section:"practice",topic:"vm",type:"all",group:"all",id:""};
@@ -365,6 +366,7 @@ function renderQuestion(list) {
   }
   if($("remove")) $("remove").onclick=()=>{r.wrongBook=false;save();if(ui.section==="errors"){if(!pool().some(x=>x.group===ui.group))ui.group="all";restore();}else render();};
   if(q.lesson)renderNotebook(q,card);
+  if(r.submitted && correctionIds.has(q.id))renderCorrection(q,r,card);
   $("submit").onclick=()=>{
     if(r.submitted){r.submitted=false;r.values=[];r.reviews={};delete r.choice;}
     else {
@@ -373,6 +375,39 @@ function renderQuestion(list) {
       r.submitted=true;updateOutcome(q,r);
     }
     save();render();
+  };
+}
+function renderCorrection(q,r,card) {
+  const current = () => db.corrections?.[q.id];
+  const start=button(current()?.completed?"修改订正版":current()?"继续订正":"订正答案","secondary",()=>{
+    db.corrections ||= {};
+    const c=db.corrections[q.id] ||= {originalValues:[...(r.values || [])],values:q.fields.map((_,i)=>r.values?.[i] || ""),completed:false};
+    c.editing=true;
+    save();render();
+    $("correction-panel").scrollIntoView({block:"start",behavior:"smooth"});
+    $("correction-0")?.focus({preventScroll:true});
+  });
+  start.id="correct-answer";
+  $("submit").after(start);
+  const c=current();
+  if(!c)return;
+  const panel=document.createElement("section");panel.id="correction-panel";panel.className="correction-panel";
+  const editing=!!c.editing;
+  panel.innerHTML='<h4>我的订正版'+(c.completed?' · 已保存':' · 草稿')+'</h4><p class="correction-help">对照解析，用自己的话补齐要点。订正版用于复习，不改变本次得分与错题状态。</p><div class="fields">'+q.fields.map((f,i)=>'<div class="field"><label for="correction-'+i+'">'+safe(f.label)+'</label><textarea id="correction-'+i+'" rows="3" '+(editing?'':'readonly')+' placeholder="整理这一问的完整答案">'+safe(c.values?.[i] || '')+'</textarea></div>').join('')+'</div><div class="note-actions"><span id="correction-status" role="status">'+(storageWarn?'当前浏览器无法保存，请复制文字留存':c.completed?'订正版已保存到本机浏览器':'订正草稿自动保存在本机浏览器')+'</span><button class="primary" id="save-correction" '+(editing?'':'hidden')+'>保存订正</button></div><details class="correction-original"><summary>回看开始订正时的作答</summary>'+q.fields.map((f,i)=>'<p><strong>'+safe(f.label)+'</strong></p><p class="explain">'+safe(c.originalValues?.[i] || '（未作答）')+'</p>').join('')+'</details>';
+  card.querySelector('.fields').before(panel);
+  q.fields.forEach((_,i)=>{
+    if(!editing)$("correction-"+i).style.height=($("correction-"+i).scrollHeight+2)+"px";
+    $("correction-"+i).oninput=e=>{
+      c.values[i]=e.target.value;c.completed=false;
+      panel.querySelector('h4').textContent="我的订正版 · 草稿";
+      $("correction-status").textContent=save()?"订正草稿已自动保存到本机":"当前浏览器无法保存，请复制文字留存";
+    };
+  });
+  $("save-correction").onclick=()=>{
+    if(!c.values.some(v=>cleanAnswer(v))){$("correction-status").textContent="请先写下至少一问的订正内容。";return;}
+    c.completed=true;c.editing=false;
+    save();render();
+    $("correction-panel").scrollIntoView({block:"nearest"});
   };
 }
 function renderNotebook(q,card) {
