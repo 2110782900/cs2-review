@@ -23,6 +23,9 @@ function save() {
 }
 topics.sort((a,b)=>a.number.localeCompare(b.number));
 const allQuestions = topics.flatMap(t=>t.questions);
+// 提纲标星的作业题仅在整份作业和个人错题本中出现。
+const core = q=>!q.supplemental;
+const practiceQuestions = allQuestions.filter(core);
 const correctionIds = new Set((topics.find(t=>t.id==="net")?.questions || []).filter(q=>q.type==="long").map(q=>q.id));
 // Archived questions remain available to an already saved practice round, but are not counted as current questions.
 const byId = new Map([...allQuestions,...topics.flatMap(t=>t.archivedQuestions || [])].map(q=>[q.id,q]));
@@ -52,7 +55,8 @@ function currentTopic() { return topics.find(t=>t.id===ui.topic); }
 function pool() {
   if(inRound()) return (activeRound()?.ids || []).map(id=>byId.get(id)).filter(Boolean);
   const base = currentTopic()?.questions || allQuestions;
-  return base.filter(q=>ui.section==="practice" || record(q.id).wrongBook);
+  if(ui.section==="errors")return base.filter(q=>record(q.id).wrongBook);
+  return base.filter(ui.group==="@network-homework"?q=>q.networkHomework:core);
 }
 function filtered(ignoreType=false) {
   return pool().filter(q=>matchesGroup(q,ui.group) && (ignoreType || ui.type==="all" || ui.type===q.type));
@@ -61,13 +65,14 @@ function filtered(ignoreType=false) {
 const networkSections = [
   {id:"@net-base",label:"网络基础与地址",groups:["网络与客户端服务器","地址、字节序与域名"]},
   {id:"@net-sockets",label:"套接字编程（含入门与 Echo）",groups:["连接与套接字流程","地址转换与辅助函数","Echo 客户端与服务器","套接字入门·对象与地址","套接字入门·连接与接待","套接字入门·读写与收尾"]},
-  {id:"@net-web",label:"HTTP 与 Tiny 静态服务",groups:["HTTP 与 Tiny 静态服务"]}
+  {id:"@net-web",label:"HTTP 与 Tiny",groups:["HTTP 与 Tiny 静态服务"]}
 ];
 function matchesGroup(q,group) {
   return group==="all" || group===q.group || (group==="@io-samples" && q.sample)
     || (group==="@classroom" && q.classroom) || (group==="@code" && q.codePractice)
     || (group==="@socket" && q.socketBasics) || (group==="@textbook" && q.textbookSelected)
     || (group==="@exam" && q.examSelected)
+    || (group==="@network-homework" && q.networkHomework)
     || !!networkSections.find(s=>s.id===group)?.groups.includes(q.group);
 }
 function posKey(){return [ui.section,ui.topic,ui.type,ui.group].join("|");}
@@ -109,6 +114,7 @@ function showCollection(group,topic=ui.topic) {
 $("classroom-entry").onclick=()=>showCollection("@classroom");
 $("code-entry").onclick=()=>showCollection("@code");
 $("socket-entry").onclick=()=>showCollection("@socket","net");
+$("homework-entry").onclick=()=>showCollection("@network-homework","net");
 $("textbook-entry").onclick=()=>showCollection("@textbook","net");
 $("exam-entry").onclick=()=>showCollection("@exam","*");
 const button = (text,cls,act) => {const el=document.createElement("button");el.className=cls;el.textContent=text;el.onclick=act;return el;};
@@ -127,7 +133,13 @@ function renderHeader() {
   const groupCount=ui.topic==="net"?networkSections.filter(s=>pool().some(q=>matchesGroup(q,s.id))).length:new Set(pool().map(q=>q.group)).size;
   $("hero-meta").innerHTML="<span>"+pool().length+" 道"+(wrong?"错题":"练习")+"</span><span>"+groupCount+" 个知识点组</span>";
   $("work-title").textContent=wrong?"错题重练":"专题练习";
-  $("types").hidden=inRound();
+  const homework=ui.group==="@network-homework";
+  $("types").hidden=inRound() || homework;
+  $("homework-entry").hidden=ui.topic!=="net" || ui.section!=="practice" || homework;
+  if(homework) {
+    $("work-title").textContent="智慧树作业";
+    $("intro").textContent="按原题顺序练习 10 道单选。第 1 题为提纲标星的 CGI 选做题，不计入常规进度。只复习基础可以从第 2 题开始。";
+  }
   $("io-samples").hidden=ui.topic!=="io" || ui.section!=="practice" || ui.group==="@io-samples";
   $("socket-entry").hidden=ui.topic!=="net" || ui.section!=="practice" || ui.group==="@socket";
   $("textbook-entry").hidden=ui.topic!=="net" || ui.section!=="practice" || ui.group==="@textbook";
@@ -164,24 +176,25 @@ function renderHeader() {
     $("chip-text").textContent=drill?"FIX":"MIX";
     $("diagram-a").textContent=drill?"错题":"题库";$("diagram-b").textContent=drill?"同考点":"本轮";
     $("work-title").textContent=drill?"巩固练习":"自测练习";
-    $("hero-meta").innerHTML=drill?"<span>"+allQuestions.filter(q=>record(q.id).wrongBook).length+" 道待巩固错题</span>":"<span>"+allQuestions.length+" 道可抽题目</span><span>"+topics.length+" 个专题</span>";
+    $("hero-meta").innerHTML=drill?"<span>"+allQuestions.filter(q=>record(q.id).wrongBook).length+" 道待巩固错题</span>":"<span>"+practiceQuestions.length+" 道可抽题目</span><span>"+topics.length+" 个专题</span>";
   }
   $("error-count").textContent=allQuestions.filter(q=>record(q.id).wrongBook).length;
   ["practice","errors","drill","shuffle"].forEach(id=>{$(id).classList.toggle("active",ui.section===id);$(id).setAttribute("aria-pressed",String(ui.section===id));});
   $("topics").replaceChildren();
-  sideButton("*","∑",wrong?"全部错题":"全部专题",wrong?$("error-count").textContent:allQuestions.length);
-  for(const topic of topics) sideButton(topic.id,topic.number,topic.title,wrong?topic.questions.filter(q=>record(q.id).wrongBook).length:topic.questions.length);
-  const total=allQuestions.length,done=allQuestions.filter(q=>typeof record(q.id).passed==="boolean").length;
+  sideButton("*","∑",wrong?"全部错题":"全部专题",wrong?$("error-count").textContent:practiceQuestions.length);
+  for(const topic of topics) sideButton(topic.id,topic.number,topic.title,topic.questions.filter(wrong?q=>record(q.id).wrongBook:core).length);
+  const total=practiceQuestions.length,done=practiceQuestions.filter(q=>typeof record(q.id).passed==="boolean").length;
   $("done-count").textContent=done;$("total-count").textContent=" / "+total+" 题";
   $("progress").style.width=(total?done/total*100:0)+"%";
   $("progress-note").textContent=storageWarn?"本次进度仅在当前页面保留。":"已完成批改 · 进度保存在本机";
   if(ui.topic==="net") {
     $("group").replaceChildren(new Option("全部知识点","all"));
+    const networkPool=homework?t.questions.filter(core):pool();
     for(const s of networkSections) {
-      const count=pool().filter(q=>matchesGroup(q,s.id)).length;
+      const count=networkPool.filter(q=>matchesGroup(q,s.id)).length;
       if(count)$("group").add(new Option(s.label+" · "+count+" 题",s.id));
     }
-    const collectionLabels={"@socket":"套接字入门同步练习","@textbook":"CSAPP 对照练习","@classroom":"课堂风格","@code":"代码分析与应用","@exam":"题单与回忆题选编"};
+    const collectionLabels={"@network-homework":"智慧树作业","@socket":"套接字入门同步练习","@textbook":"CSAPP 对照练习","@classroom":"课堂风格","@code":"代码分析与应用","@exam":"题单与回忆题选编"};
     if(collectionLabels[ui.group])$("group").add(new Option("当前："+collectionLabels[ui.group],ui.group));
   } else {
   const groups=[...new Set(pool().map(q=>q.group))];
@@ -297,7 +310,8 @@ function renderQuestion(list) {
   }
   const r=editable(q), ordinal=n=>String(n).padStart(2,"0");
   const remove=!inRound() && r.wrongBook && r.passed && r.submitted?'<button class="secondary" id="remove">移出错题本</button>':"";
-  card.innerHTML='<div class="qhead"><div class="tags"><span class="kind">'+kind[q.type]+'</span>'+safe(q.group)+'</div><span class="ordinal"><strong>'+ordinal(index+1)+'</strong> / '+ordinal(list.length)+'</span></div><h3 class="prompt">'+safe(q.prompt)+'</h3>'+(q.type==="choice"?renderOptions(q,r):renderFields(q,r))+'<p id="notice" class="notice" role="status"></p><div class="qfoot"><div><button class="primary" id="submit">'+(r.submitted?"重新作答":"提交答案")+'</button> '+remove+'</div><div class="paging"><button class="page-btn" id="prev">上一题</button><button class="page-btn" id="next">下一题</button></div></div>'+(r.submitted?settle(q,r):"");
+  const label=(q.networkHomework?"智慧树第 "+q.networkHomework+" 题 · ":"")+(q.supplemental?"提纲标星选做":q.group);
+  card.innerHTML='<div class="qhead"><div class="tags"><span class="kind">'+kind[q.type]+'</span>'+safe(label)+'</div><span class="ordinal"><strong>'+ordinal(index+1)+'</strong> / '+ordinal(list.length)+'</span></div><h3 class="prompt">'+safe(q.prompt)+'</h3>'+(q.type==="choice"?renderOptions(q,r):renderFields(q,r))+'<p id="notice" class="notice" role="status"></p><div class="qfoot"><div><button class="primary" id="submit">'+(r.submitted?"重新作答":"提交答案")+'</button> '+remove+'</div><div class="paging"><button class="page-btn" id="prev">上一题</button><button class="page-btn" id="next">下一题</button></div></div>'+(r.submitted?settle(q,r):"");
   if(q.tables?.length) card.querySelector(".prompt").after(renderTables(q));
   if(q.examSource) {
     const source=q.examSource;
@@ -449,7 +463,7 @@ function shuffled(items) {
 }
 function related(q) {
   const topic=topics.find(t=>t.questions.some(item=>item.id===q.id));
-  return (topic?.questions || []).filter(item=>item.id!==q.id && item.group===q.group);
+  return (topic?.questions || []).filter(item=>core(item) && item.id!==q.id && item.group===q.group);
 }
 function openRound(mode,items,label,extra={}) {
   if(!items.length)return;
@@ -490,7 +504,7 @@ function chooseShuffle(panel,round) {
   scope.value=round?.scope || "*";type.value=round?.type || "all";size.value=round?.size || "10";
   function candidates() {
     const bank=topics.find(t=>t.id===scope.value)?.questions || allQuestions;
-    return bank.filter(q=>type.value==="all" || q.type===type.value);
+    return bank.filter(q=>core(q) && (type.value==="all" || q.type===type.value));
   }
   const count=length=>size.value==="all"?length:Math.min(length,Number(size.value));
   function updateCount(){
@@ -549,6 +563,8 @@ function applyDeepLink() {
   const deepLink=location.hash;
   if(deepLink==="#exam-papers") {
     showCollection("@exam","*");
+  } else if(deepLink==="#network-homework") {
+    showCollection("@network-homework","net");
   } else if(deepLink==="#textbook-network") {
     showCollection("@textbook","net");
   } else if(deepLink==="#socket-basics") {
