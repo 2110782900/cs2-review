@@ -23,7 +23,7 @@ function save() {
 }
 topics.sort((a,b)=>a.number.localeCompare(b.number));
 const allQuestions = topics.flatMap(t=>t.questions);
-// 提纲标星的作业题仅在整份作业和个人错题本中出现。
+// 专项选做题保留答题与错题记录，不计常规进度。
 const core = q=>!q.supplemental;
 const practiceQuestions = allQuestions.filter(core);
 const correctionIds = new Set((topics.find(t=>t.id==="net")?.questions || []).filter(q=>q.type==="long").map(q=>q.id));
@@ -56,6 +56,7 @@ function pool() {
   if(inRound()) return (activeRound()?.ids || []).map(id=>byId.get(id)).filter(Boolean);
   const base = currentTopic()?.questions || allQuestions;
   if(ui.section==="errors")return base.filter(q=>record(q.id).wrongBook);
+  if(ui.group==="@ecf-extra")return base.filter(q=>q.ecfExtra);
   return base.filter(ui.group==="@network-homework"?q=>q.networkHomework:core);
 }
 function filtered(ignoreType=false) {
@@ -72,6 +73,7 @@ function matchesGroup(q,group) {
     || (group==="@classroom" && q.classroom) || (group==="@code" && q.codePractice)
     || (group==="@socket" && q.socketBasics) || (group==="@textbook" && q.textbookSelected)
     || (group==="@exam" && q.examSelected)
+    || (group==="@ecf-extra" && q.ecfExtra)
     || (group==="@network-homework" && q.networkHomework)
     || !!networkSections.find(s=>s.id===group)?.groups.includes(q.group);
 }
@@ -101,7 +103,10 @@ $("home").onclick=e=>{e.preventDefault();section("practice");};
 $("errors").onclick=()=>section("errors");
 $("drill").onclick=()=>section("drill");
 $("shuffle").onclick=()=>section("shuffle");
-$("group").onchange=e=>{ui.group=e.target.value;restore();};
+$("group").onchange=e=>{
+  if(e.target.value==="@ecf-extra" || ui.group==="@ecf-extra")ui.type="all";
+  ui.group=e.target.value;restore();
+};
 function showIoSamples() {
   ui.section="practice";ui.topic="io";ui.type="all";ui.group="@io-samples";
   pickingRound=false;restore();
@@ -133,6 +138,11 @@ function renderHeader() {
   const groupCount=ui.topic==="net"?networkSections.filter(s=>pool().some(q=>matchesGroup(q,s.id))).length:new Set(pool().map(q=>q.group)).size;
   $("hero-meta").innerHTML="<span>"+pool().length+" 道"+(wrong?"错题":"练习")+"</span><span>"+groupCount+" 个知识点组</span>";
   $("work-title").textContent=wrong?"错题重练":"专题练习";
+  const extra=ui.group==="@ecf-extra";
+  if(extra) {
+    $("work-title").textContent="教材选做";
+    $("intro").textContent="旧版 3 题保留原作答和笔记。WNOHANG 的具体返回规则属于教材补充，不计入常规进度。";
+  }
   const homework=ui.group==="@network-homework";
   $("types").hidden=inRound() || homework;
   $("homework-entry").hidden=ui.topic!=="net" || ui.section!=="practice" || homework;
@@ -197,14 +207,16 @@ function renderHeader() {
     const collectionLabels={"@network-homework":"智慧树作业","@socket":"套接字入门同步练习","@textbook":"CSAPP 对照练习","@classroom":"课堂风格","@code":"代码分析与应用","@exam":"题单与回忆题选编"};
     if(collectionLabels[ui.group])$("group").add(new Option("当前："+collectionLabels[ui.group],ui.group));
   } else {
-  const groups=[...new Set(pool().map(q=>q.group))];
+  const menuPool=extra?t.questions.filter(core):pool();
+  const groups=[...new Set(menuPool.map(q=>q.group))];
   $("group").replaceChildren(new Option("全部知识点","all"),...groups.map(g=>new Option(g,g)));
   if(pool().some(q=>q.sample))$("group").add(new Option("课堂风格示例 · 8 题","@io-samples"));
-  if(pool().some(q=>q.classroom))$("group").add(new Option("课堂风格 · 本轮更新","@classroom"));
-  if(pool().some(q=>q.codePractice))$("group").add(new Option("代码分析与应用","@code"));
+  if(menuPool.some(q=>q.classroom))$("group").add(new Option("课堂风格 · 本轮更新","@classroom"));
+  if(menuPool.some(q=>q.codePractice))$("group").add(new Option("代码分析与应用","@code"));
   if(pool().some(q=>q.socketBasics))$("group").add(new Option("套接字入门同步练习 · 12 题","@socket"));
   if(pool().some(q=>q.textbookSelected))$("group").add(new Option("CSAPP 对照练习 · 8 题","@textbook"));
-  if(pool().some(q=>q.examSelected))$("group").add(new Option("题单与回忆题选编","@exam"));
+  if(ui.topic==="ecf" && ui.section==="practice")$("group").add(new Option("教材选做 · WNOHANG 旧题","@ecf-extra"));
+  if(menuPool.some(q=>q.examSelected))$("group").add(new Option("题单与回忆题选编","@exam"));
   }
   $("group").value=ui.group;
   $("types").replaceChildren();
@@ -310,7 +322,7 @@ function renderQuestion(list) {
   }
   const r=editable(q), ordinal=n=>String(n).padStart(2,"0");
   const remove=!inRound() && r.wrongBook && r.passed && r.submitted?'<button class="secondary" id="remove">移出错题本</button>':"";
-  const label=(q.networkHomework?"智慧树第 "+q.networkHomework+" 题 · ":"")+(q.supplemental?"提纲标星选做":q.group);
+  const label=(q.networkHomework?"智慧树第 "+q.networkHomework+" 题 · ":"")+(q.ecfExtra?"教材选做 · "+q.group:q.supplemental?"提纲标星选做":q.group);
   card.innerHTML='<div class="qhead"><div class="tags"><span class="kind">'+kind[q.type]+'</span>'+safe(label)+'</div><span class="ordinal"><strong>'+ordinal(index+1)+'</strong> / '+ordinal(list.length)+'</span></div><h3 class="prompt">'+safe(q.prompt)+'</h3>'+(q.type==="choice"?renderOptions(q,r):renderFields(q,r))+'<p id="notice" class="notice" role="status"></p><div class="qfoot"><div><button class="primary" id="submit">'+(r.submitted?"重新作答":"提交答案")+'</button> '+remove+'</div><div class="paging"><button class="page-btn" id="prev">上一题</button><button class="page-btn" id="next">下一题</button></div></div>'+(r.submitted?settle(q,r):"");
   if(q.tables?.length) card.querySelector(".prompt").after(renderTables(q));
   if(q.examSource) {
@@ -561,7 +573,11 @@ function render(){
 }
 function applyDeepLink() {
   const deepLink=location.hash;
-  if(deepLink==="#exam-papers") {
+  if(deepLink==="#ecf") {
+    ui.section="practice";pickingRound=false;selectTopic("ecf");
+  } else if(deepLink==="#ecf-extra") {
+    showCollection("@ecf-extra","ecf");
+  } else if(deepLink==="#exam-papers") {
     showCollection("@exam","*");
   } else if(deepLink==="#network-homework") {
     showCollection("@network-homework","net");
