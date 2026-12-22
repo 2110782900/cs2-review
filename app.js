@@ -26,7 +26,9 @@ const allQuestions = topics.flatMap(t=>t.questions);
 // 专项选做题保留答题与错题记录，不计常规进度。
 const core = q=>!q.supplemental;
 const practiceQuestions = allQuestions.filter(core);
-const correctionIds = new Set((topics.find(t=>t.id==="net")?.questions || []).filter(q=>q.type==="long").map(q=>q.id));
+const correctionIds = new Set(topics.flatMap(t=>t.questions
+  .filter(q=>q.type==="long" && (t.id==="net" || q.allowCorrection))
+  .map(q=>q.id)));
 // Archived questions remain available to an already saved practice round, but are not counted as current questions.
 const byId = new Map([...allQuestions,...topics.flatMap(t=>t.archivedQuestions || [])].map(q=>[q.id,q]));
 const ui = {section:"practice",topic:"vm",type:"all",group:"all",id:""};
@@ -590,6 +592,9 @@ function applyDeepLink() {
   } else if(["#classroom","#code-practice","#dup2-detail"].includes(deepLink)) {
     showCollection(deepLink==="#classroom"?"@classroom":"@code",deepLink==="#dup2-detail"?"io":"*");
     if(deepLink==="#dup2-detail")navigate("code-io-02");
+  } else if(deepLink==="#rio-readn") {
+    ui.section="practice";ui.topic="io";ui.type="long";ui.group="all";
+    pickingRound=false;db.position[posKey()]="io-sample-03";restore();
   } else if(deepLink==="#io-samples")showIoSamples();
   else return false;
   try { history.replaceState(null,"",location.href.split("#")[0]); } catch { /* Local reader may restrict history. */ }

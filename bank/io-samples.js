@@ -34,12 +34,12 @@
       source: book + "，PDF 第 28、31 页；智慧树系统级 I/O 第 5 题问法变式"
     },
     {
-      id: "io-sample-03", replaces: "io-08", type: "long", group: "读写语义与短计数",
-      prompt: "下面是课件 rio_readn 的核心逻辑。调用时 n=12，底层 read 的返回值依次为 4、−1（errno=EINTR）、3、0（EOF）。所有后续步骤按这段代码执行。逐步分析本次调用。",
+      id: "io-sample-03", replaces: "io-08", type: "long", allowCorrection: true, group: "读写语义与短计数",
+      prompt: "下面是课件 rio_readn 的核心逻辑。调用时 n=12，底层 read 的返回值依次为 4、−1（errno=EINTR）、3、0（EOF）。请按代码的执行顺序回答下列问题。",
       code: "size_t nleft = n;\nssize_t nread;\nchar *bufp = usrbuf;\nwhile (nleft > 0) {\n    if ((nread = read(fd, bufp, nleft)) < 0) {\n        if (errno == EINTR)\n            nread = 0;\n        else\n            return -1;\n    } else if (nread == 0) {\n        break;\n    }\n    nleft -= nread;\n    bufp += nread;\n}\nreturn n - nleft;",
-      fields: [field("① 第一次 read 返回后，nleft 为多少？", 8), field("② EINTR 这一轮结束后，bufp 相对 usrbuf 前进了多少字节？", 4), field("③ 函数最终返回多少字节？", 7), field("④ 说明为什么 EINTR 分支中的 nread=0 没有触发 EOF 分支，以及最终为什么会短计数。", "EINTR 发生在已经进入的 if(nread<0) 分支内，属于同一 if/else if 链的 EOF 分支不会再执行。该轮不改变 nleft 或 bufp，继续重试。之后累计读到 7 字节便遇到 EOF，提前退出并返回 7。", "self")],
-      explanation: "① 初始 nleft=12，bufp=usrbuf。读到 4 字节后，nleft=8，指针前进 4。\n② 第二次 read 返回 −1，执行 if 的错误分支。errno=EINTR 时将 nread 设为 0，因此本轮 nleft 减 0、bufp 加 0。else if 属于已选中的同一分支链，不会因随后赋值为 0 而重新判断。\n③ 下一次读到 3 字节，nleft=5，指针累计前进 7。最后一次 read 直接返回 0，进入 EOF 分支，break 跳出循环。\n④ 返回 n−nleft=12−5=7。本题中 RIO 自动处理了中断并累积部分读取，但 EOF 使它无法凑满 12 字节。",
-      tip: "分清“read 返回 0”与“错误分支把 nread 改为 0”；用 nleft、bufp 两列逐轮记账。",
+      fields: [field("① 第一轮循环结束时（已执行 nleft -= nread），nleft 的值是多少？", 8), field("② 第二轮循环（EINTR）结束时，bufp 相对 usrbuf 累计前进了多少字节？", 4), field("③ rio_readn 最终返回的字节数是多少？", 7), field("④ 说明为什么 EINTR 分支中的 nread=0 没有触发 EOF 分支，以及最终为什么会短计数。", "EINTR 发生在已经进入的 if(nread<0) 分支内，属于同一 if/else if 链的 EOF 分支不会再执行。该轮不改变 nleft 或 bufp，继续重试。之后累计读到 7 字节便遇到 EOF，提前退出并返回 7。", "self")],
+      explanation: "① 第一次 read 刚返回时，nread = 4，nleft 仍为 12。执行 nleft -= nread 后，nleft 才变为 12 − 4 = 8。随后 bufp 前进 4 字节，第一轮结束。\n② 第二次 read 返回 −1，errno 为 EINTR。错误分支把 nread 置为 0，本轮指针前进 0 字节，累计仍为 4 字节，nleft 仍为 8。\n③ 第三轮读到 3 字节，nleft 更新为 5。第四次 read 返回 0，执行 break。rio_readn 返回 n − nleft = 12 − 5 = 7。\n④ 第二轮已经进入 if 的错误分支，给 nread 重新赋值不会让程序再检查同一条分支链的 else if。第四轮则是 read 直接返回 0，触发 EOF 分支。此时还差 5 字节，因而返回短计数。",
+      tip: "先看题目问的是 read 刚返回时，还是循环末尾更新之后。再分清指针本轮移动了多少、从起点累计移动了多少。",
       lesson: {
         concept: "rio_readn 的控制流、循环不变量与停止条件",
         basics: "nleft 表示仍需读取的数量，bufp 指向下一段写入位置。正常累计时，已读数量=n−nleft，bufp=usrbuf+已读数量。nread 使用有符号的 ssize_t，才能表达 read 的 −1 错误返回值。读满、EOF 和非 EINTR 的错误都能结束函数，但返回值不同。",
