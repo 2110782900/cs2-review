@@ -82,6 +82,21 @@ for(const topic of topics) {
   console.log(topic.number,topic.title,topic.questions.length+" 题",counts);
 }
 console.log("校验通过："+topics.length+" 个专题，"+ids.size+" 个独立题号。");
+const concurrent=topics.find(t=>t.id==="conc").questions;
+const hw=concurrent.filter(q=>q.concHomework);
+const review=concurrent.filter(q=>q.concReview);
+assert.equal(hw.map(q=>q.concHomework).join(","),"1,2,3,4,5,6,7,8,9,10");
+assert.equal(review.map(q=>q.concReview).join(","),"1,2,3,3,4");
+assert(hw[3].lockMap && hw[3].lockDemo==="route" && review[3].lockDemo==="opposite");
+assert(hw.every(q=>q.type==="choice" && q.lesson?.options.length===4));
+assert(review.every(q=>q.type==="long" && q.lesson?.review[0].number===(q.concReview<3?60:61)));
+const codeReferences=[
+  [7,15,"Close(connfd)"],[7,18,"Close(connfd)"],[8,6,"msgs"],[8,17,"myid"],
+  [9,3,"slots"],[9,4,"mutex"],[9,6,"mutex"],[9,7,"items"],[9,12,"items"],[9,13,"mutex"]
+];
+for(const [no,line,token] of codeReferences){
+  assert(hw[no-1].code.split("\n")[line-1].includes(token),"并发作业第 "+no+" 题第 "+line+" 行与选项不符");
+}
 const archivedIds=new Set();
 for(const topic of topics) {
   for(const q of topic.archivedQuestions || []) {

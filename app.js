@@ -27,7 +27,7 @@ const allQuestions = topics.flatMap(t=>t.questions);
 const core = q=>!q.supplemental;
 const practiceQuestions = allQuestions.filter(core);
 const correctionIds = new Set(topics.flatMap(t=>t.questions
-  .filter(q=>q.type==="long" && (t.id==="net" || q.allowCorrection))
+  .filter(q=>q.type==="long" && (t.id==="net" || t.id==="conc" || q.allowCorrection))
   .map(q=>q.id)));
 // Archived questions remain available to an already saved practice round, but are not counted as current questions.
 const byId = new Map([...allQuestions,...topics.flatMap(t=>t.archivedQuestions || [])].map(q=>[q.id,q]));
@@ -77,6 +77,8 @@ function matchesGroup(q,group) {
     || (group==="@exam" && q.examSelected)
     || (group==="@ecf-extra" && q.ecfExtra)
     || (group==="@network-homework" && q.networkHomework)
+    || (group==="@conc-homework" && q.concHomework)
+    || (group==="@conc-review" && q.concReview)
     || !!networkSections.find(s=>s.id===group)?.groups.includes(q.group);
 }
 function posKey(){return [ui.section,ui.topic,ui.type,ui.group].join("|");}
@@ -107,6 +109,7 @@ $("drill").onclick=()=>section("drill");
 $("shuffle").onclick=()=>section("shuffle");
 $("group").onchange=e=>{
   if(e.target.value==="@ecf-extra" || ui.group==="@ecf-extra")ui.type="all";
+  if(e.target.value.startsWith("@conc-") || ui.group.startsWith("@conc-"))ui.type="all";
   ui.group=e.target.value;restore();
 };
 function showIoSamples() {
@@ -122,6 +125,9 @@ $("classroom-entry").onclick=()=>showCollection("@classroom");
 $("code-entry").onclick=()=>showCollection("@code");
 $("socket-entry").onclick=()=>showCollection("@socket","net");
 $("homework-entry").onclick=()=>showCollection("@network-homework","net");
+$("conc-homework").onclick=()=>showCollection("@conc-homework","conc");
+$("conc-review").onclick=()=>showCollection("@conc-review","conc");
+$("lock-order").append(lockFigure());
 $("textbook-entry").onclick=()=>showCollection("@textbook","net");
 $("exam-entry").onclick=()=>showCollection("@exam","*");
 const button = (text,cls,act) => {const el=document.createElement("button");el.className=cls;el.textContent=text;el.onclick=act;return el;};
@@ -146,7 +152,19 @@ function renderHeader() {
     $("intro").textContent="旧版 3 题保留原作答和笔记。WNOHANG 的具体返回规则属于教材补充，不计入常规进度。";
   }
   const homework=ui.group==="@network-homework";
-  $("types").hidden=inRound() || homework;
+  const conc=ui.topic==="conc" && ui.section==="practice";
+  const dedicated=conc && ui.group.startsWith("@conc-");
+  $("conc-tools").hidden=!conc;
+  if(!conc)$("lock-order").open=false;
+  $("conc-homework").setAttribute("aria-pressed",String(ui.group==="@conc-homework"));
+  $("conc-review").setAttribute("aria-pressed",String(ui.group==="@conc-review"));
+  $("types").hidden=inRound() || homework || dedicated;
+  if(dedicated){
+    const hw=ui.group==="@conc-homework";
+    $("work-title").textContent=hw?"智慧树作业":"期末总复习";
+    $("intro").textContent=hw?"按原题顺序练习 10 道单选。第 4 题提交后可回放 X 到 Z 的路径。":"第 60–61 页的四个例题，拆成五道分步大题。先写推导，再对照代码自评和订正。";
+    $("hero-meta").innerHTML="<span>"+filtered(true).length+" 道"+(hw?"单选题":"大题")+"</span><span>专题 05 · 并发编程</span>";
+  }
   $("homework-entry").hidden=ui.topic!=="net" || ui.section!=="practice" || homework;
   if(homework) {
     $("work-title").textContent="智慧树作业";
@@ -155,7 +173,7 @@ function renderHeader() {
   $("io-samples").hidden=ui.topic!=="io" || ui.section!=="practice" || ui.group==="@io-samples";
   $("socket-entry").hidden=ui.topic!=="net" || ui.section!=="practice" || ui.group==="@socket";
   $("textbook-entry").hidden=ui.topic!=="net" || ui.section!=="practice" || ui.group==="@textbook";
-  $("exam-entry").hidden=ui.section!=="practice" || ui.group==="@exam";
+  $("exam-entry").hidden=ui.section!=="practice" || ui.group==="@exam" || conc;
   $("exam-entry").textContent="两套资料选编 · "+allQuestions.filter(q=>q.examSelected).length+" 题 · 题单与回忆题";
   if(ui.group==="@exam") {
     $("work-title").textContent="题单与回忆题选编";
@@ -174,7 +192,7 @@ function renderHeader() {
   if(ui.group==="@code")$("work-title").textContent="代码分析与应用";
   for(const [entry,flag,group,label] of [["classroom-entry","classroom","@classroom","课堂风格"],["code-entry","codePractice","@code","代码分析与应用"]]) {
     const count=pool().filter(q=>q[flag]).length;
-    $(entry).hidden=ui.section!=="practice" || !count || ui.group===group || ui.topic==="net";
+    $(entry).hidden=ui.section!=="practice" || !count || ui.group===group || ui.topic==="net" || conc;
     $(entry).textContent=label+" · "+count+" 题"+(flag==="codePractice"?" · 读解、改错与分步解析":" · 已认可示例与本轮新增题");
   }
   $("group").parentElement.hidden=inRound();
@@ -212,9 +230,13 @@ function renderHeader() {
   const menuPool=extra?t.questions.filter(core):pool();
   const groups=[...new Set(menuPool.map(q=>q.group))];
   $("group").replaceChildren(new Option("全部知识点","all"),...groups.map(g=>new Option(g,g)));
+  if(conc){
+    $("group").add(new Option("智慧树作业 · 10 题","@conc-homework"));
+    $("group").add(new Option("期末总复习 · 5 题","@conc-review"));
+  }
   if(pool().some(q=>q.sample))$("group").add(new Option("课堂风格示例 · 8 题","@io-samples"));
-  if(menuPool.some(q=>q.classroom))$("group").add(new Option("课堂风格 · 本轮更新","@classroom"));
-  if(menuPool.some(q=>q.codePractice))$("group").add(new Option("代码分析与应用","@code"));
+  if((!conc || ui.group==="@classroom") && menuPool.some(q=>q.classroom))$("group").add(new Option("课堂风格 · 本轮更新","@classroom"));
+  if((!conc || ui.group==="@code") && menuPool.some(q=>q.codePractice))$("group").add(new Option("代码分析与应用","@code"));
   if(pool().some(q=>q.socketBasics))$("group").add(new Option("套接字入门同步练习 · 12 题","@socket"));
   if(pool().some(q=>q.textbookSelected))$("group").add(new Option("CSAPP 对照练习 · 8 题","@textbook"));
   if(ui.topic==="ecf" && ui.section==="practice")$("group").add(new Option("教材选做 · WNOHANG 旧题","@ecf-extra"));
@@ -324,9 +346,11 @@ function renderQuestion(list) {
   }
   const r=editable(q), ordinal=n=>String(n).padStart(2,"0");
   const remove=!inRound() && r.wrongBook && r.passed && r.submitted?'<button class="secondary" id="remove">移出错题本</button>':"";
-  const label=(q.networkHomework?"智慧树第 "+q.networkHomework+" 题 · ":"")+(q.ecfExtra?"教材选做 · "+q.group:q.supplemental?"提纲标星选做":q.group);
+  const hw=q.networkHomework || q.concHomework;
+  const label=(hw?"智慧树第 "+hw+" 题 · ":q.concReview?"总复习例 "+q.concReview+" · ":"")+(q.ecfExtra?"教材选做 · "+q.group:q.supplemental?"提纲标星选做":q.group);
   card.innerHTML='<div class="qhead"><div class="tags"><span class="kind">'+kind[q.type]+'</span>'+safe(label)+'</div><span class="ordinal"><strong>'+ordinal(index+1)+'</strong> / '+ordinal(list.length)+'</span></div><h3 class="prompt">'+safe(q.prompt)+'</h3>'+(q.type==="choice"?renderOptions(q,r):renderFields(q,r))+'<p id="notice" class="notice" role="status"></p><div class="qfoot"><div><button class="primary" id="submit">'+(r.submitted?"重新作答":"提交答案")+'</button> '+remove+'</div><div class="paging"><button class="page-btn" id="prev">上一题</button><button class="page-btn" id="next">下一题</button></div></div>'+(r.submitted?settle(q,r):"");
   if(q.tables?.length) card.querySelector(".prompt").after(renderTables(q));
+  if(q.lockMap)card.querySelector(".prompt").after(lockFigure("question"));
   if(q.examSource) {
     const source=q.examSource;
     const provenance=document.createElement("details");provenance.className="lesson-block exam-source";
@@ -366,6 +390,13 @@ function renderQuestion(list) {
       const walk=renderWalkthrough(feedback,q.lesson.trace);
       feedback.querySelector(".review-guide")?.before(walk);
     }
+    if(q.lockDemo || ["conc-23","conc-24"].includes(q.id)){
+      const demo=lockFigure(q.lockDemo);
+      const heading=document.createElement("h4");
+      heading.textContent="双锁进度图 · 分步演示";
+      demo.prepend(heading);
+      (feedback.querySelector(".review-guide") || feedback.querySelector(".reference")).before(demo);
+    }
     feedback.append(tip);
     if(r.passed===false && ui.section!=="drill" && related(q).length) {
       feedback.append(button("练同考点的题 →","secondary drill-link",()=>startDrill(q)));
@@ -393,7 +424,7 @@ function renderQuestion(list) {
     $("submit").after(reveal);
   }
   if($("remove")) $("remove").onclick=()=>{r.wrongBook=false;save();if(ui.section==="errors"){if(!pool().some(x=>x.group===ui.group))ui.group="all";restore();}else render();};
-  if(q.lesson)renderNotebook(q,card);
+  if(q.lesson || q.id.startsWith("conc-"))renderNotebook(q,card);
   if(r.submitted && correctionIds.has(q.id))renderCorrection(q,r,card);
   $("submit").onclick=()=>{
     if(r.submitted){r.submitted=false;r.values=[];r.reviews={};delete r.choice;}
@@ -460,7 +491,7 @@ function renderNotebook(q,card) {
     $("note-status").textContent=save()?"已保存到本机":"当前浏览器无法保存，请导出笔记留存";
   };
   $("export-note").onclick=()=>{
-    const content=[q.id+" · "+q.lesson.concept,q.prompt,"我的笔记",db.notes[q.id] || "（尚未填写）"].join("\n\n");
+      const content=[q.id+" · "+(q.lesson?.concept || q.group),q.prompt,"我的笔记",db.notes[q.id] || "（尚未填写）"].join("\n\n");
     const url=URL.createObjectURL(new Blob([content],{type:"text/plain;charset=utf-8"}));
     const link=document.createElement("a");link.href=url;link.download=q.id+"-我的笔记.txt";link.click();
     setTimeout(()=>URL.revokeObjectURL(url),1000);
@@ -581,6 +612,10 @@ function applyDeepLink() {
     showCollection("@ecf-extra","ecf");
   } else if(deepLink==="#exam-papers") {
     showCollection("@exam","*");
+  } else if(["#conc-homework","#conc-review","#conc","#lock-order"].includes(deepLink)) {
+    showCollection(deepLink.startsWith("#conc-")?"@"+deepLink.slice(1):"all","conc");
+    $("lock-order").open=deepLink==="#lock-order";
+    if($("lock-order").open)$("lock-order").scrollIntoView({block:"start"});
   } else if(deepLink==="#network-homework") {
     showCollection("@network-homework","net");
   } else if(deepLink==="#textbook-network") {
