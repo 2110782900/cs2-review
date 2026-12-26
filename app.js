@@ -26,9 +26,8 @@ const allQuestions = topics.flatMap(t=>t.questions);
 // 专项选做题保留答题与错题记录，不计常规进度。
 const core = q=>!q.supplemental;
 const practiceQuestions = allQuestions.filter(core);
-const correctionIds = new Set(topics.flatMap(t=>t.questions
-  .filter(q=>q.type==="long" && (t.id==="net" || t.id==="conc" || q.allowCorrection))
-  .map(q=>q.id)));
+// 当前题库的所有大题都可以订正，旧轮次中的归档题保持原样。
+const correctionIds = new Set(allQuestions.filter(q=>q.type==="long").map(q=>q.id));
 // Archived questions remain available to an already saved practice round, but are not counted as current questions.
 const byId = new Map([...allQuestions,...topics.flatMap(t=>t.archivedQuestions || [])].map(q=>[q.id,q]));
 const ui = {section:"practice",topic:"vm",type:"all",group:"all",id:""};
