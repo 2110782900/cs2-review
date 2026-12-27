@@ -2,13 +2,15 @@
 
 [计算机系统基础 2 期末复习网站](https://2110782900.github.io/cs2-review/)
 
-2026-12-06 最新更新：追加 [CSAPP 网络对照练习 · 8 题](https://2110782900.github.io/cs2-review/#textbook-network)，来自原书第 3 版中文版练习题 11.1、家庭作业 11.6/11.7/11.9 的分步选编。每题可查看原题任务、改编范围、书页和所供 PDF 页序，并定位对应 PPT。当前全站 206 题，网络 44 题；原有 198 题与记录不变。
+五个专题均已支持大题订正。按题号练习智慧树作业：[异常控制流](https://2110782900.github.io/cs2-review/#ecf-homework) · [虚拟内存](https://2110782900.github.io/cs2-review/#vm-homework) · [系统级 I/O](https://2110782900.github.io/cs2-review/#io-homework) · [网络编程](https://2110782900.github.io/cs2-review/#network-homework) · [并发编程](https://2110782900.github.io/cs2-review/#conc-homework)。前三专题新增 31 题，未提供的题号留空，部分题目为消除歧义补充了条件。
+
+2026-12-06 历史更新：追加 [CSAPP 网络对照练习 · 8 题](https://2110782900.github.io/cs2-review/#textbook-network)，来自原书第 3 版中文版练习题 11.1、家庭作业 11.6/11.7/11.9 的分步选编。每题可查看原题任务、改编范围、书页和所供 PDF 页序，并定位对应 PPT。当时全站 206 题，网络 44 题；原有 198 题与记录不变。
 
 2026-12-06 较早更新（套接字入门）：新增 [套接字入门同步练习 · 12 题](https://2110782900.github.io/cs2-review/#socket-basics)，分对象与地址、连接与接待、读写与收尾三组，每组 4 题。含 5 选择、3 填空、4 代码题及两个状态演示。当时全站为 198 题，网络 36 题；本次保留原有 186 题及所有已有题号，不重置原题进度。
 
 2026-12-05 历史更新：仅改版网络编程的 24 道题，按“基础概念 → 课堂代码分析”练习，含 10 道选择、6 道填空、8 道代码题。解析提供前置知识、分步分析、易错提醒和具体课件页码；监听/连接描述符与 Echo 等待提供状态演示。全站仍为 186 道当前题目，其他专题的 162 道题未改动。
 
-- [网络编程 · 44 道](https://2110782900.github.io/cs2-review/#network)
+- [网络编程](https://2110782900.github.io/cs2-review/#network)
 - [课堂风格 · 68 道](https://2110782900.github.io/cs2-review/#classroom)
 - [代码与应用 · 27 道](https://2110782900.github.io/cs2-review/#code-practice)
 - [dup2 共享位置与 close](https://2110782900.github.io/cs2-review/#dup2-detail)

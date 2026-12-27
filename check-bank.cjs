@@ -64,7 +64,8 @@ for(const topic of topics) {
     counts[q.type]++;
     if(q.type === "choice") {
       assert(q.choices.length>=2 && q.choices.every(hasText),id+" 选项不完整");
-      assert(Number.isInteger(q.correct) && q.correct>=0 && q.correct<q.choices.length,id+" 答案索引越界");
+      const keys=Array.isArray(q.correct)?q.correct:[q.correct];
+      assert(keys.length && new Set(keys).size===keys.length && keys.every(i=>Number.isInteger(i) && i>=0 && i<q.choices.length),id+" 答案索引越界或重复");
     } else {
       assert(q.fields.length>0,id+" 缺少小问");
       for(const f of q.fields) {
@@ -82,6 +83,30 @@ for(const topic of topics) {
   console.log(topic.number,topic.title,topic.questions.length+" 题",counts);
 }
 console.log("校验通过："+topics.length+" 个专题，"+ids.size+" 个独立题号。");
+// 作业题原号有缺口，答题卡与深链接依赖它们的顺序。
+for(const [id,expected] of Object.entries({
+  ecf:[1,2,3,4,5,6,7,8,9,10,12],vm:[3,4,5,6,7,8,9,10,11,12],io:[1,2,3,4,5,6,7,8,9,10]
+})){
+  const questions=topics.find(t=>t.id===id).questions.filter(q=>q.homeworkNo);
+  assert.deepEqual(Array.from(questions,q=>q.homeworkNo),expected,id+" 作业原号不符");
+  for(const q of questions)assert.equal(q.id,id+"-zhs-"+String(q.homeworkNo).padStart(2,"0"));
+}
+const vmHomework=topics.find(t=>t.id==="vm").questions.filter(q=>q.homeworkNo);
+assert.equal(vmHomework.find(q=>q.homeworkNo===10).correct.join(","),"0,3");
+assert.equal(vmHomework.find(q=>q.homeworkNo===11).correct.join(","),"0,1,2");
+const lookup=vmHomework.find(q=>q.homeworkNo===12);
+assert.equal(lookup.fields.length,16);
+const [tlb,pt,cache]=lookup.tables;
+const va=0x36a, vpn=va>>6, offset=va&63;
+const hit=tlb.rows[vpn&3].slice(1).map(s=>s.split(" / ")).find(([tag,,v])=>v==="1" && parseInt(tag,16)===(vpn>>2));
+const ppn=parseInt(hit[1],16), pa=(ppn<<6)|offset, ci=(pa>>2)&15, co=pa&3;
+assert.equal(pt.rows[vpn][1],hit[1]);
+const row=cache.rows[ci];
+assert.equal(row[2],"1");
+assert.equal(parseInt(row[1],16),pa>>6);
+[8,6,6,6,vpn,offset,vpn&3,vpn>>2,"命中",ppn,pa,pa>>6,ci,co,"命中",row[3+co]+row[4+co]].forEach((value,i)=>{
+  assert(fieldMatches(lookup.fields[i],value.toString(16)),"虚拟内存第 12 题第 "+(i+1)+" 空不符");
+});
 const concurrent=topics.find(t=>t.id==="conc").questions;
 const hw=concurrent.filter(q=>q.concHomework);
 const review=concurrent.filter(q=>q.concReview);

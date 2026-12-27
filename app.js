@@ -69,12 +69,18 @@ const networkSections = [
   {id:"@net-sockets",label:"套接字编程（含入门与 Echo）",groups:["连接与套接字流程","地址转换与辅助函数","Echo 客户端与服务器","套接字入门·对象与地址","套接字入门·连接与接待","套接字入门·读写与收尾"]},
   {id:"@net-web",label:"HTTP 与 Tiny",groups:["HTTP 与 Tiny 静态服务"]}
 ];
+const homeworkIntros = {
+  ecf:"按截图原号练习，缺第 11 题。第 5 题仅比较可见的 A、B 两种序列。",
+  vm:"从第 3 题开始，缺第 1、2 题。第 10、11 题为多选，第 12 题为大端联合查表。",
+  io:"按作业顺序练习 10 道单选。缓冲方式、fork 与重定向的先后关系已在题干中注明。"
+};
 function matchesGroup(q,group) {
   return group==="all" || group===q.group || (group==="@io-samples" && q.sample)
     || (group==="@classroom" && q.classroom) || (group==="@code" && q.codePractice)
     || (group==="@socket" && q.socketBasics) || (group==="@textbook" && q.textbookSelected)
     || (group==="@exam" && q.examSelected)
     || (group==="@ecf-extra" && q.ecfExtra)
+    || (group==="@homework" && q.homeworkNo)
     || (group==="@network-homework" && q.networkHomework)
     || (group==="@conc-homework" && q.concHomework)
     || (group==="@conc-review" && q.concReview)
@@ -107,6 +113,7 @@ $("errors").onclick=()=>section("errors");
 $("drill").onclick=()=>section("drill");
 $("shuffle").onclick=()=>section("shuffle");
 $("group").onchange=e=>{
+  if(e.target.value==="@homework" || ui.group==="@homework")ui.type="all";
   if(e.target.value==="@ecf-extra" || ui.group==="@ecf-extra")ui.type="all";
   if(e.target.value.startsWith("@conc-") || ui.group.startsWith("@conc-"))ui.type="all";
   ui.group=e.target.value;restore();
@@ -123,7 +130,7 @@ function showCollection(group,topic=ui.topic) {
 $("classroom-entry").onclick=()=>showCollection("@classroom");
 $("code-entry").onclick=()=>showCollection("@code");
 $("socket-entry").onclick=()=>showCollection("@socket","net");
-$("homework-entry").onclick=()=>showCollection("@network-homework","net");
+$("homework-entry").onclick=()=>showCollection(ui.topic==="net"?"@network-homework":"@homework");
 $("conc-homework").onclick=()=>showCollection("@conc-homework","conc");
 $("conc-review").onclick=()=>showCollection("@conc-review","conc");
 $("lock-order").append(lockFigure());
@@ -151,20 +158,28 @@ function renderHeader() {
     $("intro").textContent="旧版 3 题保留原作答和笔记。WNOHANG 的具体返回规则属于教材补充，不计入常规进度。";
   }
   const homework=ui.group==="@network-homework";
+  const chapterHW=ui.group==="@homework";
+  const hwCount=t?.questions.filter(q=>q.homeworkNo || q.networkHomework).length || 0;
   const conc=ui.topic==="conc" && ui.section==="practice";
   const dedicated=conc && ui.group.startsWith("@conc-");
   $("conc-tools").hidden=!conc;
   if(!conc)$("lock-order").open=false;
   $("conc-homework").setAttribute("aria-pressed",String(ui.group==="@conc-homework"));
   $("conc-review").setAttribute("aria-pressed",String(ui.group==="@conc-review"));
-  $("types").hidden=inRound() || homework || dedicated;
+  $("types").hidden=inRound() || homework || chapterHW || dedicated;
   if(dedicated){
     const hw=ui.group==="@conc-homework";
     $("work-title").textContent=hw?"智慧树作业":"期末总复习";
     $("intro").textContent=hw?"按原题顺序练习 10 道单选。第 4 题提交后可回放 X 到 Z 的路径。":"第 60–61 页的四个例题，拆成五道分步大题。先写推导，再对照代码自评和订正。";
     $("hero-meta").innerHTML="<span>"+filtered(true).length+" 道"+(hw?"单选题":"大题")+"</span><span>专题 05 · 并发编程</span>";
   }
-  $("homework-entry").hidden=ui.topic!=="net" || ui.section!=="practice" || homework;
+  $("homework-entry").hidden=!hwCount || ui.section!=="practice" || homework || chapterHW;
+  if(hwCount)$("homework-entry").textContent="智慧树作业 · "+t.title+" · "+hwCount+" 题";
+  if(chapterHW) {
+    $("work-title").textContent="智慧树作业";
+    $("intro").textContent=homeworkIntros[ui.topic];
+    $("hero-meta").innerHTML="<span>"+hwCount+" 道作业题</span><span>按原题号排列</span>";
+  }
   if(homework) {
     $("work-title").textContent="智慧树作业";
     $("intro").textContent="按原题顺序练习 10 道单选。第 1 题为提纲标星的 CGI 选做题，不计入常规进度。只复习基础可以从第 2 题开始。";
@@ -229,6 +244,7 @@ function renderHeader() {
   const menuPool=extra?t.questions.filter(core):pool();
   const groups=[...new Set(menuPool.map(q=>q.group))];
   $("group").replaceChildren(new Option("全部知识点","all"),...groups.map(g=>new Option(g,g)));
+  if(hwCount && ui.section==="practice")$("group").add(new Option("智慧树作业 · "+hwCount+" 题","@homework"));
   if(conc){
     $("group").add(new Option("智慧树作业 · 10 题","@conc-homework"));
     $("group").add(new Option("期末总复习 · 5 题","@conc-review"));
@@ -255,15 +271,20 @@ function statusClass(r){return typeof r.passed==="boolean"?(r.passed?"pass":"fai
 function renderMap(list) {
   $("map-count").textContent=list.length+" 题 · 绿为答对，红为答错";
   $("map-items").replaceChildren(...list.map((q,i)=>{
-    const r=inRound()?(activeRound()?.answers[q.id] || {}):record(q.id),b=button(String(i+1),"num "+statusClass(r)+(q.id===ui.id?" here":""),()=>navigate(q.id));
-    b.setAttribute("aria-label","第 "+(i+1)+" 题，"+(r.passed===true?"答对":r.passed===false?"答错":"未完成"));
+    const no=ui.group==="@homework"?q.homeworkNo:i+1;
+    const r=inRound()?(activeRound()?.answers[q.id] || {}):record(q.id),b=button(String(no),"num "+statusClass(r)+(q.id===ui.id?" here":""),()=>navigate(q.id));
+    b.setAttribute("aria-label","第 "+no+" 题，"+(r.passed===true?"答对":r.passed===false?"答错":"未完成"));
     return b;
   }));
   $("map").hidden=!list.length;
 }
 function fieldState(q,r,i) {const f=q.fields[i];return f.mode==="self"?r.reviews?.[i]:fieldMatches(f,r.values?.[i]);}
+function choiceMatches(q,choice) {
+  if(!Array.isArray(q.correct))return choice===q.correct;
+  return Array.isArray(choice) && choice.length===q.correct.length && q.correct.every(i=>choice.includes(i));
+}
 function updateOutcome(q,r) {
-  const marks=q.type==="choice"?[r.choice===q.correct]:q.fields.map((_,i)=>fieldState(q,r,i));
+  const marks=q.type==="choice"?[choiceMatches(q,r.choice)]:q.fields.map((_,i)=>fieldState(q,r,i));
   if(marks.some(v=>v===undefined)) return;
   r.passed=marks.every(Boolean);
   if(!r.passed) r.wrongBook=true;
@@ -295,8 +316,10 @@ function renderFields(q,r) {
 }
 function renderOptions(q,r) {
   return '<div class="options">'+q.choices.map((v,i)=>{
-    const selected=r.choice===i, show=r.submitted, right=show&&q.correct===i, wrong=show&&selected&&!right;
-    return '<button class="option '+(right?"right":wrong?"wrong":selected?"chosen":"")+'" data-choice="'+i+'" aria-pressed="'+selected+'" '+(show?"disabled":"")+'><span class="letter">'+String.fromCharCode(65+i)+'</span><span class="option-text">'+safe(v)+'</span>'+(right||wrong?'<span class="option-status">'+(right?"✓ 正解":"× 误选")+'</span>':"")+'</button>';
+    const selected=Array.isArray(r.choice)?r.choice.includes(i):r.choice===i, show=r.submitted;
+    const right=show && (Array.isArray(q.correct)?q.correct.includes(i):q.correct===i);
+    const wrong=show && selected && !right;
+    return '<button class="option '+(right?"right":wrong?"wrong":selected?"chosen":"")+'" data-choice="'+i+'" aria-pressed="'+selected+'" '+(show?"disabled":"")+'><span class="letter">'+String.fromCharCode(65+i)+'</span><span class="option-text">'+safe(v)+'</span>'+(right||wrong?'<span class="option-status">'+(right?(selected||!r.choice?"✓ 正解":"漏选"):"× 误选")+'</span>':"")+'</button>';
   }).join("")+'</div>';
 }
 function renderTables(q) {
@@ -345,9 +368,10 @@ function renderQuestion(list) {
   }
   const r=editable(q), ordinal=n=>String(n).padStart(2,"0");
   const remove=!inRound() && r.wrongBook && r.passed && r.submitted?'<button class="secondary" id="remove">移出错题本</button>':"";
-  const hw=q.networkHomework || q.concHomework;
+  const hw=q.homeworkNo || q.networkHomework || q.concHomework;
   const label=(hw?"智慧树第 "+hw+" 题 · ":q.concReview?"总复习例 "+q.concReview+" · ":"")+(q.ecfExtra?"教材选做 · "+q.group:q.supplemental?"提纲标星选做":q.group);
-  card.innerHTML='<div class="qhead"><div class="tags"><span class="kind">'+kind[q.type]+'</span>'+safe(label)+'</div><span class="ordinal"><strong>'+ordinal(index+1)+'</strong> / '+ordinal(list.length)+'</span></div><h3 class="prompt">'+safe(q.prompt)+'</h3>'+(q.type==="choice"?renderOptions(q,r):renderFields(q,r))+'<p id="notice" class="notice" role="status"></p><div class="qfoot"><div><button class="primary" id="submit">'+(r.submitted?"重新作答":"提交答案")+'</button> '+remove+'</div><div class="paging"><button class="page-btn" id="prev">上一题</button><button class="page-btn" id="next">下一题</button></div></div>'+(r.submitted?settle(q,r):"");
+  card.innerHTML='<div class="qhead"><div class="tags"><span class="kind">'+(Array.isArray(q.correct)?'多选题':kind[q.type])+'</span>'+safe(label)+'</div><span class="ordinal"><strong>'+ordinal(index+1)+'</strong> / '+ordinal(list.length)+'</span></div><h3 class="prompt">'+safe(q.prompt)+'</h3>'+(q.type==="choice"?renderOptions(q,r):renderFields(q,r))+'<p id="notice" class="notice" role="status"></p><div class="qfoot"><div><button class="primary" id="submit">'+(r.submitted?"重新作答":"提交答案")+'</button> '+remove+'</div><div class="paging"><button class="page-btn" id="prev">上一题</button><button class="page-btn" id="next">下一题</button></div></div>'+(r.submitted?settle(q,r):"");
+  if(Array.isArray(q.correct))card.querySelector(".prompt").after(Object.assign(document.createElement("p"),{textContent:"多选 · 点击可选中或取消，全部选对才得分。"}));
   if(q.tables?.length) card.querySelector(".prompt").after(renderTables(q));
   if(q.lockMap)card.querySelector(".prompt").after(lockFigure("question"));
   if(q.examSource) {
@@ -405,7 +429,17 @@ function renderQuestion(list) {
       if(typeof r.passed==="boolean")card.querySelectorAll("[data-review]").forEach(b=>b.disabled=true);
     }
   }
-  card.querySelectorAll("[data-choice]").forEach(b=>b.onclick=()=>{r.choice=Number(b.dataset.choice);save();renderQuestion(list);});
+  card.querySelectorAll("[data-choice]").forEach(b=>b.onclick=()=>{
+    if(r.submitted)return;
+    const index=Number(b.dataset.choice);
+    if(Array.isArray(q.correct)){
+      const values=new Set(r.choice);
+      if(values.has(index))values.delete(index);else values.add(index);
+      r.choice=values.size?[...values]:null;
+    }else r.choice=index;
+    save();renderQuestion(list);
+    card.querySelector('[data-choice="'+index+'"]').focus({preventScroll:true});
+  });
   if(q.type!=="choice") q.fields.forEach((_,i)=>{const field=$("field-"+i);field.oninput=()=>{(r.values ||= [])[i]=field.value;save();};});
   card.querySelectorAll("[data-review]").forEach(b=>b.onclick=()=>{(r.reviews ||= {})[b.dataset.review]=b.dataset.mark==="yes";updateOutcome(q,r);save();render();});
   $("prev").disabled=index===0;$("next").disabled=index===list.length-1;
@@ -615,6 +649,8 @@ function applyDeepLink() {
     showCollection(deepLink.startsWith("#conc-")?"@"+deepLink.slice(1):"all","conc");
     $("lock-order").open=deepLink==="#lock-order";
     if($("lock-order").open)$("lock-order").scrollIntoView({block:"start"});
+  } else if(["#io-homework","#vm-homework","#ecf-homework"].includes(deepLink)) {
+    showCollection("@homework",deepLink.slice(1,-"-homework".length));
   } else if(deepLink==="#network-homework") {
     showCollection("@network-homework","net");
   } else if(deepLink==="#textbook-network") {
