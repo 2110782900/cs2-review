@@ -138,6 +138,8 @@ $("homework-entry").onclick=()=>showCollection(ui.topic==="net"?"@network-homewo
 $("conc-homework").onclick=()=>showCollection("@conc-homework","conc");
 $("conc-review").onclick=()=>showCollection("@conc-review","conc");
 $("lock-order").append(lockFigure());
+$("echo-fork").append(echoFigure());
+const echoQuestions=new Set(["conc-01","conc-03","conc-04","conc-zhs-07","exam-b-3a"]);
 $("textbook-entry").onclick=()=>showCollection("@textbook","net");
 $("exam-entry").onclick=()=>showCollection("@exam","*");
 const button = (text,cls,act) => {const el=document.createElement("button");el.className=cls;el.textContent=text;el.onclick=act;return el;};
@@ -177,7 +179,10 @@ function renderHeader() {
   const conc=ui.topic==="conc" && ui.section==="practice";
   const dedicated=conc && ui.group.startsWith("@conc-");
   $("conc-tools").hidden=!conc || !showShortcuts;
-  if(!conc)$("lock-order").open=false;
+  if(!conc) {
+    $("lock-order").open=false;
+    $("echo-fork").open=false;
+  }
   $("conc-homework").setAttribute("aria-pressed",String(ui.group==="@conc-homework"));
   $("conc-review").setAttribute("aria-pressed",String(ui.group==="@conc-review"));
   $("types").hidden=inRound() || homework || chapterHW || dedicated;
@@ -481,6 +486,16 @@ function renderQuestion(list) {
       const walk=renderWalkthrough(feedback,q.lesson.trace);
       feedback.querySelector(".review-guide")?.before(walk);
     }
+    if(echoQuestions.has(q.id)) {
+      const panel=document.createElement("details");
+      panel.className="echo-panel";
+      const summary=document.createElement("summary");
+      summary.textContent="进程版 Echo · 跟踪 connfd，比较 close 和 exit";
+      const leak=q.id==="conc-03";
+      panel.append(summary,leak?echoFigure(2,8):echoFigure());
+      panel.open=leak;
+      feedback.querySelector(".review-guide").before(panel);
+    }
     if(q.lockDemo || ["conc-23","conc-24"].includes(q.id)){
       const demo=lockFigure(q.lockDemo);
       const heading=document.createElement("h4");
@@ -718,10 +733,12 @@ function applyDeepLink() {
     showCollection("@ecf-extra","ecf");
   } else if(deepLink==="#exam-papers") {
     showCollection("@exam","*");
-  } else if(["#conc-homework","#conc-review","#conc","#lock-order"].includes(deepLink)) {
+  } else if(["#conc-homework","#conc-review","#conc","#lock-order","#echo-fork"].includes(deepLink)) {
     showCollection(deepLink.startsWith("#conc-")?"@"+deepLink.slice(1):"all","conc");
-    $("lock-order").open=deepLink==="#lock-order";
-    if($("lock-order").open)$("lock-order").scrollIntoView({block:"start"});
+    for(const id of ["lock-order","echo-fork"]){
+      $(id).open=deepLink==="#"+id;
+      if($(id).open)$(id).scrollIntoView({block:"start"});
+    }
   } else if(["#io-homework","#vm-homework","#ecf-homework"].includes(deepLink)) {
     showCollection("@homework",deepLink.slice(1,-"-homework".length));
   } else if(deepLink==="#network-homework") {

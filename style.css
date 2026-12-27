@@ -88,3 +88,52 @@ nav{align-self:stretch;display:flex;gap:24px}.nav{padding:0 3px;color:var(--mute
   .qhead .tags{grid-column:1/-1;grid-row:2}
   .optional-toggle{min-height:38px}
 }
+
+/* 进程版 Echo 的共享引用图 */
+.echo-fig{container-type:inline-size;color:var(--ink)}
+.echo-fig .ef-board{display:grid;grid-template-columns:26% 1fr 30% 1fr 26%;align-items:center;row-gap:10px;text-align:center}
+.echo-fig .ef-name:nth-child(1){grid-column:1}
+.echo-fig .ef-name:nth-child(2){grid-column:3}
+.echo-fig .ef-name:nth-child(3){grid-column:5}
+.echo-fig .ef-name{font-weight:500;line-height:1.55}
+.echo-fig .ef-row{display:grid;grid-template-columns:inherit;grid-column:1/-1;align-items:center}
+.echo-fig .ef-row[data-role="listener"]{--tone:#386ac3}
+.echo-fig .ef-row[data-role="connection"]{--tone:#c86b24}
+.echo-fig .ef-slot,.echo-fig .ef-obj{background:color-mix(in srgb,var(--tone) 9%,white);border:1px solid color-mix(in srgb,var(--tone) 58%,white);border-radius:8px;min-width:0;overflow-wrap:anywhere}
+.echo-fig .ef-slot{font-family:ui-monospace,monospace;font-size:13px;line-height:1.6;padding:7px 1px}
+.echo-fig .ef-slot span{display:block;font-family:system-ui}
+.echo-fig .ef-obj{line-height:1.65;padding:10px 0;font-weight:500}
+.echo-fig .ef-obj span{display:block;font-size:13px;font-weight:400}
+.echo-fig .ef-off{background:white;border:1px dashed var(--border);color:var(--muted)}
+.echo-fig .ef-row svg{width:100%;height:18px;stroke:var(--tone);stroke-width:2;fill:none}
+.echo-fig .ef-row svg:last-of-type{transform:scaleX(-1)}
+.echo-fig .ef-event{font-size:15px;font-weight:500;overflow-wrap:anywhere}
+@container(max-width:460px){
+.echo-fig .ef-board{font-size:13px;grid-template-columns:27% 1fr 32% 1fr 27%}
+.echo-fig .ef-slot,.echo-fig .ef-obj span{font-size:12px}
+.echo-fig .ef-event{font-size:14px}
+}
+.echo-panel{border:1px solid var(--border);background:white;border-radius:12px;margin:0 0 10px;scroll-margin-top:14px}
+.echo-panel>summary,.ef-source>summary{color:var(--green);font-size:15px;font-weight:600;padding:12px 16px;line-height:1.6}
+.echo-fig{display:grid;gap:14px;padding:4px 16px 16px;grid-template-columns:minmax(0,1fr);line-height:1.65}
+.echo-fig .ef-name span,.echo-fig .ef-scope{font-size:13px;color:var(--muted)}
+.echo-fig .ef-event{font-weight:600}
+.echo-fig .ef-read{background:#eef6f2;border-left:3px solid var(--green);padding:10px 12px;font-size:14px;border-radius:4px;overflow-wrap:anywhere}
+.echo-fig .ef-read strong{margin-right:10px}
+.echo-fig .ef-reason{margin-top:5px;color:#43564e}
+.echo-fig .ef-wait{background:#fff5e3;border-color:#c86b24}
+.echo-fig .ef-source{border-top:1px solid var(--border)}
+.echo-fig .ef-source>summary{padding:10px 0 0;font-size:14px}
+.echo-fig .ef-source p{font-size:14px;margin:8px 0 0;line-height:1.8;overflow-wrap:anywhere}
+.echo-fig .ef-source pre{font:13px/1.8 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;background:#f5f7f4;padding:8px 0;margin:10px 0}
+.echo-fig .ef-source pre span{display:block;padding:0 8px}
+.echo-fig .ef-elided{color:#8c4414}
+.echo-fig .ef-now{background:#ffebba;font-weight:700}
+.echo-fig .lock-steps button{min-height:38px;padding:8px 14px;font-size:14px}
+.echo-fig .ef-fix[hidden]{display:none}
+@media(max-width:540px){
+  .echo-fig{padding:4px 8px 12px;gap:10px}
+  .echo-fig .lock-modes{display:grid;grid-template-columns:1fr 1fr}
+  .echo-fig .lock-modes button{padding:8px 4px;min-height:40px}
+  .echo-fig .lock-steps button{padding:8px 10px}
+}
