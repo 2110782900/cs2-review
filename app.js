@@ -303,16 +303,26 @@ function renderHeader() {
     $("types").append(b);
   }
 }
-function statusClass(r){return typeof r.passed==="boolean"?(r.passed?"pass":"fail"):"";}
+function needsReview(q,r) {
+  return r.submitted && q.fields?.some((f,i)=>f.mode==="self" && r.reviews?.[i]===undefined);
+}
+function statusClass(q,r) {
+  if(needsReview(q,r) || pendingBesideDraft(q,r))return "pending";
+  return typeof r.passed==="boolean"?(r.passed?"pass":"fail"):"";
+}
 function renderMap(list) {
-  $("map-count").textContent=list.length+" 题 · 绿为答对，红为答错";
+  const answers=activeRound()?.answers || db.records;
+  let pending=0;
   $("map-items").replaceChildren(...list.map((q,i)=>{
     const no=ui.group==="@homework"?q.homeworkNo:i+1;
-    const r=inRound()?(activeRound()?.answers[q.id] || {}):record(q.id),b=button(String(no),"num "+statusClass(r)+(q.id===ui.id?" here":""),()=>navigate(q.id));
+    const state=statusClass(q,answers[q.id] || {});
+    if(state==="pending")pending++;
+    const b=button(String(no),"num "+state+(q.id===ui.id?" here":""),()=>navigate(q.id));
     b.classList.toggle("personal-optional",isOptional(q));
-    b.setAttribute("aria-label","第 "+no+" 题，"+(isOptional(q)?"我的选做，":"")+(r.passed===true?"答对":r.passed===false?"答错":"未完成"));
+    b.setAttribute("aria-label","第 "+no+" 题，"+(isOptional(q)?"我的选做，":"")+(state==="pending"?"待自评":state==="pass"?"答对":state==="fail"?"答错":"未完成"));
     return b;
   }));
+  $("map-count").textContent=list.length+" 题 · "+(pending?"绿对 / 红错 / 黄待自评 "+pending+" 题":"绿为答对，红为答错");
   $("map").hidden=!list.length;
 }
 function fieldState(q,r,i) {const f=q.fields[i];return f.mode==="self"?r.reviews?.[i]:fieldMatches(f,r.values?.[i]);}
@@ -322,16 +332,47 @@ function choiceMatches(q,choice) {
 }
 function updateOutcome(q,r) {
   const marks=q.type==="choice"?[choiceMatches(q,r.choice)]:q.fields.map((_,i)=>fieldState(q,r,i));
-  if(marks.some(v=>v===undefined)) return;
+  if(marks.some(v=>v===undefined)) {
+    if(ui.section==="drill")storeDrillSubmission(q,r);
+    return;
+  }
   r.passed=marks.every(Boolean);
   if(!r.passed) r.wrongBook=true;
   storeRoundResult(q,r);
 }
+function hasDraft(r) {
+  return !r.submitted && (r.choice!=null || r.values?.some(Boolean));
+}
+// 同一题已有未交的专题草稿时，保留两份答案，给出回到巩固自评的入口。
+function pendingBesideDraft(q,r) {
+  const drill=db.rounds.drill?.answers[q.id];
+  return !inRound() && hasDraft(r) && drill && needsReview(q,drill);
+}
+// 巩固题交卷后即可在专题继续自评。保留上次成绩，未评完不计新成绩。
+function storeDrillSubmission(q,r) {
+  const prior=record(q.id);
+  if(hasDraft(prior))return;
+  db.records[q.id]={...structuredClone(r),fromDrill:true,passed:prior.passed,wrongBook:prior.wrongBook};
+}
+// 从专题补评时同步回仍在等待自评的这一轮。完成后不再修改该轮成绩。
+function reviewField(q,r,i,mark) {
+  (r.reviews ||= {})[i]=mark;
+  updateOutcome(q,r);
+  if(inRound() || !r.fromDrill)return;
+  const drill=db.rounds.drill?.answers[q.id];
+  if(drill && needsReview(q,drill)) {
+    drill.reviews={...r.reviews};
+    if(!needsReview(q,r)) {
+      drill.passed=r.passed;
+      if(!r.passed)drill.wrongBook=true;
+    }
+  }
+  if(!needsReview(q,r))delete r.fromDrill;
+}
 function storeRoundResult(q,r) {
   if(!inRound())return;
   const prior=db.records[q.id] || {};
-  const hasDraft=!prior.submitted && (prior.choice!=null || prior.values?.some(Boolean));
-  const latest=hasDraft?prior:structuredClone(r);
+  const latest=hasDraft(prior)?prior:structuredClone(r);
   latest.passed=r.passed;
   latest.wrongBook=!!prior.wrongBook || !r.passed;
   db.records[q.id]=latest;
@@ -377,7 +418,7 @@ function renderTables(q) {
   return context;
 }
 function settle(q,r) {
-  const pending=q.type!=="choice"&&q.fields.some((f,i)=>f.mode==="self" && r.reviews?.[i]===undefined);
+  const pending=needsReview(q,r);
   if(q.lesson) {
     const lesson=q.lesson;
     const options=lesson.options?'<details class="lesson-block" open><summary>逐项辨析</summary><ul>'+lesson.options.map(s=>'<li>'+safe(s)+'</li>').join("")+'</ul></details>':"";
@@ -463,11 +504,18 @@ function renderQuestion(list) {
   const r=answers[q.id] || {values:[],reviews:{}};
   const ordinal=n=>String(n).padStart(2,"0");
   function saveAnswer(){answers[q.id]=r;save();}
-  const remove=!inRound() && r.wrongBook && r.passed && r.submitted?'<button class="secondary" id="remove">移出错题本</button>':"";
+  const remove=!inRound() && !needsReview(q,r) && r.wrongBook && r.passed && r.submitted?'<button class="secondary" id="remove">移出错题本</button>':"";
   const hw=q.homeworkNo || q.networkHomework || q.concHomework;
   const label=(hw?"智慧树第 "+hw+" 题 · ":q.concReview?"总复习例 "+q.concReview+" · ":"")+(q.ecfExtra?"教材选做 · "+q.group:q.supplemental?"提纲标星选做":q.group);
   card.innerHTML='<div class="qhead"><div class="tags"><span class="kind">'+(Array.isArray(q.correct)?'多选题':kind[q.type])+'</span>'+safe(label)+'</div><span class="ordinal"><strong>'+ordinal(index+1)+'</strong> / '+ordinal(list.length)+'</span></div><h3 class="prompt">'+safe(q.prompt)+'</h3>'+(q.type==="choice"?renderOptions(q,r):renderFields(q,r))+'<p id="notice" class="notice" role="status"></p><div class="qfoot"><div><button class="primary" id="submit">'+(r.submitted?"重新作答":"提交答案")+'</button> '+remove+'</div><div class="paging"><button class="page-btn" id="prev">上一题</button><button class="page-btn" id="next">下一题</button></div></div>'+(r.submitted?settle(q,r):"");
   if(Array.isArray(q.correct))card.querySelector(".prompt").after(Object.assign(document.createElement("p"),{textContent:"多选 · 点击可选中或取消，全部选对才得分。"}));
+  if(pendingBesideDraft(q,r)){
+    const resume=button("巩固答案待自评，点此继续（保留当前草稿）","secondary",()=>{
+      db.rounds.drill.current=q.id;
+      section("drill");
+    });
+    card.querySelector(".qhead").after(resume);
+  }
   if(q.tables?.length) card.querySelector(".prompt").after(renderTables(q));
   if(q.lockMap)card.querySelector(".prompt").after(lockFigure("question"));
   if(q.examSource) {
@@ -527,7 +575,7 @@ function renderQuestion(list) {
       (feedback.querySelector(".review-guide") || feedback.querySelector(".reference")).before(demo);
     }
     feedback.append(tip);
-    if(r.passed===false && ui.section!=="drill" && related(q).length) {
+    if(!needsReview(q,r) && r.passed===false && ui.section!=="drill" && related(q).length) {
       feedback.append(button("练同考点的题 →","secondary drill-link",()=>startDrill(q)));
     }
     if(inRound()) {
@@ -557,7 +605,7 @@ function renderQuestion(list) {
     };
   });
   if(q.type!=="choice") q.fields.forEach((_,i)=>{const field=$("field-"+i);field.oninput=()=>{(r.values ||= [])[i]=field.value;saveAnswer();};});
-  card.querySelectorAll("[data-review]").forEach(b=>b.onclick=()=>{(r.reviews ||= {})[b.dataset.review]=b.dataset.mark==="yes";updateOutcome(q,r);saveAnswer();render();});
+  card.querySelectorAll("[data-review]").forEach(b=>b.onclick=()=>{reviewField(q,r,b.dataset.review,b.dataset.mark==="yes");saveAnswer();render();});
   $("prev").disabled=index===0;$("next").disabled=index===list.length-1;
   function step(delta){navigate(list[index+delta].id);if(card.getBoundingClientRect().top<0)card.scrollIntoView({block:"start"});}
   $("prev").onclick=()=>step(-1);$("next").onclick=()=>step(1);
@@ -577,7 +625,7 @@ function renderQuestion(list) {
   if(q.lesson || q.id.startsWith("conc-"))renderNotebook(q,card);
   if(r.submitted && correctionIds.has(q.id))renderCorrection(q,r,card);
   $("submit").onclick=()=>{
-    if(r.submitted){r.submitted=false;r.values=[];r.reviews={};delete r.choice;}
+    if(r.submitted){r.submitted=false;r.values=[];r.reviews={};delete r.choice;delete r.fromDrill;}
     else {
       const missing=q.type==="choice"?r.choice==null:q.fields.some((_,i)=>!cleanAnswer(r.values?.[i]));
       if(missing){$("notice").textContent=q.type==="choice"?"请先选择一个选项。":"请先作答每个小问，再提交查看解析。";return;}
@@ -742,9 +790,10 @@ function renderRoundPanel(list) {
   }
   const results=list.map(q=>round.answers[q.id]?.passed);
   const done=results.filter(v=>typeof v==="boolean").length;
+  const pending=list.filter(q=>needsReview(q,round.answers[q.id] || {})).length;
   const hits=results.filter(v=>v===true).length;
   const complete=done===list.length;
-  panel.innerHTML='<div class="round-summary"><div><h3>'+safe(round.label)+'</h3><p>'+ (drill?'原题 '+safe(round.origin)+' · ':'')+'已完成 '+done+' / '+list.length+' 题</p></div><span class="round-score">'+(complete?'本轮完成 · ':'')+'答对 '+hits+' 题'+(complete?' · 正确率 '+Math.round(hits/list.length*100)+'%':'')+'</span></div><div class="round-actions"></div>';
+  panel.innerHTML='<div class="round-summary"><div><h3>'+safe(round.label)+'</h3><p>'+ (drill?'原题 '+safe(round.origin)+' · ':'')+'已完成 '+done+' / '+list.length+' 题'+(pending?' · 待自评 '+pending+' 题':'')+'</p></div><span class="round-score">'+(complete?'本轮完成 · ':'')+'答对 '+hits+' 题'+(complete?' · 正确率 '+Math.round(hits/list.length*100)+'%':'')+'</span></div><div class="round-actions"></div>';
   const actions=panel.querySelector(".round-actions");
   actions.append(button(drill?"另选错题":"重新组卷","secondary",()=>{pickingRound=true;render();}));
   if(drill)actions.append(button("返回原题","secondary",()=>backToSource(round)));
@@ -792,6 +841,13 @@ function applyDeepLink() {
   else return false;
   try { history.replaceState(null,"",location.href.split("#")[0]); } catch { /* Local reader may restrict history. */ }
   return true;
+}
+// 旧版未评完的提交只留在最近一轮。仅补回缺失的记录，不覆盖后来的专题作答。
+for(const id of db.rounds.drill?.ids || []) {
+  const q=byId.get(id),r=db.rounds.drill.answers?.[id];
+  if(!q || !r?.submitted || db.records[id] || !allQuestions.includes(q))continue;
+  if(needsReview(q,r))storeDrillSubmission(q,r);
+  else if(typeof r.passed==="boolean")db.records[id]=structuredClone(r);
 }
 window.addEventListener("hashchange",applyDeepLink);
 if(!applyDeepLink())restore();
