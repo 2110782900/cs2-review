@@ -135,21 +135,18 @@ nav{align-self:stretch;display:flex;gap:24px}.nav{padding:0 3px;color:var(--mute
   .echo-fig .lock-steps button{padding:8px 10px}
 }
 
-/* 选项正文可自由拖选。字母按钮和复制按钮的操作彼此独立。 */
+/* 选项正文可自由拖选。点击字母或正文作答。 */
 .options{grid-template-columns:minmax(0,1fr)}
-.option{cursor:pointer;display:grid;grid-template-columns:26px minmax(0,1fr) auto auto;column-gap:12px;row-gap:4px}
+.option{cursor:pointer;display:grid;grid-template-columns:26px minmax(0,1fr) auto;column-gap:12px;row-gap:4px}
 .option .letter{padding:0;width:26px;opacity:1}
 .option:has(.letter:disabled){cursor:default}
 .option .option-text{user-select:text;-webkit-user-select:text;cursor:text;overflow-wrap:anywhere;min-width:0}
 .option .option-text::selection{background:#c2e7dc;color:#102f26}
 .option .option-status{grid-column:3}
-.option .copy-option{grid-column:4;grid-row:1;font-size:13px;line-height:1.5;white-space:nowrap;min-width:52px;padding:6px 5px;color:var(--green);border-radius:6px}
-.option .copy-option:hover,.option .copy-option:focus-visible{background:#e3f0ea;text-decoration:underline}
-.option .letter,.option-status,.copy-option{user-select:none;-webkit-user-select:none}
+.option .letter,.option-status{user-select:none;-webkit-user-select:none}
 @media(max-width:540px){
-  .option{grid-template-columns:26px minmax(0,1fr) auto;column-gap:7px;padding:8px}
+  .option{grid-template-columns:26px minmax(0,1fr);column-gap:7px;padding:8px}
   .option .option-status{grid-column:2;grid-row:2;margin:0}
-  .option .copy-option{grid-column:3;padding:9px 2px;min-width:44px}
 }
 .study-entries,.lab-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .study-entries:has(>button:not([hidden])),#conc-tools{margin-bottom:14px}

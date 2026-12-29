@@ -259,7 +259,13 @@ function renderHeader() {
   const total=practiceQuestions.length,done=practiceQuestions.filter(q=>typeof record(q.id).passed==="boolean").length;
   $("done-count").textContent=done;$("total-count").textContent=" / "+total+" 题";
   $("progress").style.width=(total?done/total*100:0)+"%";
-  $("progress-note").textContent=storageWarn?"本次进度仅在当前页面保留。":"仅统计常规题 · 进度保存在本机";
+  const excluded=allQuestions.filter(q=>!q.supplemental && isOptional(q)).length;
+  const note=storageWarn?"本次进度仅在当前页面保留。":"仅统计常规题 · 进度保存在本机";
+  $("progress-note").textContent=note;
+  if(excluded){
+    const here=t?t.questions.filter(q=>!q.supplemental && isOptional(q)).length:0;
+    $("progress-note").append(document.createElement("br"),"已排除个人选做 "+excluded+" 题"+(t?"（本专题 "+here+" 题）":""));
+  }
   if(ui.topic==="net") {
     $("group").replaceChildren(new Option("全部知识点","all"));
     for(const s of networkSections) {
@@ -356,38 +362,10 @@ function renderOptions(q,r) {
       '<button type="button" class="letter" data-choice="'+i+'" aria-pressed="'+selected+'" aria-label="'+letter+'．'+safe(v)+'" '+(show?"disabled":"")+'>'+letter+'</button>'+
       '<span class="option-text">'+safe(v)+'</span>'+
       (status?'<span class="option-status">'+status+'</span>':"")+
-      '<button type="button" class="copy-option" aria-label="复制选项 '+letter+' 的正文" title="只复制选项正文">复制</button></div>';
-  }).join("")+'</div><span class="sr" id="copy-status" role="status"></span>';
+      '</div>';
+  }).join("")+'</div>';
 }
 
-// 只复制原选项文本，不带序号、判题标记或换行缩进以外的界面内容。
-async function copyOption(button,text) {
-  const span=button.parentElement.querySelector(".option-text");
-  let copied=false;
-  try {
-    await navigator.clipboard.writeText(text);
-    copied=true;
-  } catch {
-    // 本地文件、内嵌浏览器可能没有剪贴板权限，保留手动复制的途径。
-    if(!button.isConnected)return;
-    const selection=window.getSelection(),range=document.createRange();
-    range.selectNodeContents(span);
-    selection.removeAllRanges();
-    selection.addRange(range);
-    try { copied=document.execCommand("copy"); } catch {}
-    if(copied)selection.removeAllRanges();
-  }
-  if(!button.isConnected)return;
-  const message=copied?"已复制":"已选中文本，请按 Ctrl+C 或长按复制";
-  $("copy-status").textContent=message;
-  button.textContent=copied?"已复制":"已选中";
-  button.title=message;
-  clearTimeout(button.restoreTimer);
-  button.restoreTimer=setTimeout(()=>{
-    button.textContent="复制";
-    button.title="只复制选项正文";
-  },1800);
-}
 function renderTables(q) {
   const context=document.createElement("section");
   context.className="data-section"+(q.examSelected?" exam-data":"");
@@ -560,8 +538,6 @@ function renderQuestion(list) {
   renderOptionalButton(card,q,list,index);
   card.querySelectorAll("[data-choice]").forEach(b=>{
     const index=Number(b.dataset.choice),row=b.closest(".option");
-    const copy=row.querySelector(".copy-option");
-    copy.onclick=()=>copyOption(copy,q.choices[index]);
     // 正文用普通文本元素，交卷锁定按钮后也能选词。拖选后抑制本次 click。
     row.onclick=e=>{
       if(r.submitted || e.target.closest("button"))return;
