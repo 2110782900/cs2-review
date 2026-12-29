@@ -16,12 +16,12 @@ registerTopic({
       "tip": "把 fork 后的父子 fd 表分两列，再按“谁接新客、谁处理当前客户”划掉各自多余的引用。",
       "type": "choice",
       "group": "进程并发与连接归属",
-      "prompt": "基于进程的并发服务器在 accept 后成功 fork。父进程继续监听，子进程只负责本次服务。两者首先应各自关闭哪个多余描述符？",
+      "prompt": "并发 Echo 服务器在 accept 成功后调用 fork。父进程继续接待新连接，子进程只处理本次连接。两者进入各自分支后，应先关闭哪一对描述符？",
       "choices": [
         "父关 listenfd，子关 connfd",
-        "父子都关 listenfd",
+        "父、子都关 listenfd",
         "父关 connfd，子关 listenfd",
-        "父子都保留所有 fd 到服务器重启"
+        "父、子都保留这两个描述符，直到服务器退出"
       ],
       "correct": 2,
       "explanation": "答案为 C。\n① 假设 listenfd = 3，刚接受的 connfd = 4。fork 返回后，父、子表中都有 3 和 4。\n② 父进程下一轮要用 3 再次 accept，可以立即关掉自己的 4。子进程要用 4 回显，可以先关自己的 3。\n③ 子进程做完回显后还要关 4。双方都曾关过 4，但关的是各自表里的条目。",
@@ -49,24 +49,25 @@ registerTopic({
           "C．双方各留自己需要的描述符，服务和接待可并行。",
           "D．父进程积累连接引用，还可能推迟客户端收到 EOF。"
         ]
-      }
+      },
+      "code": "int connfd = Accept(listenfd, NULL, NULL);\nif (Fork() == 0) {\n    Close( /* 子分支 */ );\n    echo(connfd);\n    Close(connfd);\n    exit(0);\n}\nClose( /* 父分支 */ );"
     },
     {
       "id": "conc-02",
       "tip": "单列一个仍在 accept 的父进程。子进程有三份工作，能监听的进程数还要看谁保留了 listenfd。",
       "type": "fill",
       "group": "进程并发与连接归属",
-      "prompt": "只有一个父服务器进程，先后成功接受 3 个客户，为每个客户创建 1 个仍在工作的子进程。父进程也仍在运行。",
+      "prompt": "一个进程版 Echo 服务器先后接受 3 个连接，每次仅由父进程 fork 一个子进程。现在 3 个子进程均已关闭 listenfd，仍在回显。父进程继续监听。",
       "fields": [
         {
-          "label": "服务端共有多少进程",
+          "label": "① 此时服务端共有几个进程？",
           "answers": [
             "4"
           ],
           "mode": "number"
         },
         {
-          "label": "按约定仅父进程保留监听 fd，有多少个进程能用该 fd 接受新客户",
+          "label": "② 其中几个进程仍可通过 listenfd 调用 accept？",
           "answers": [
             "1"
           ],
@@ -99,15 +100,15 @@ registerTopic({
       "tip": "为同一个已连接套接字数引用。子进程 close 后若父进程还留一份，就不能据此断言对端已见 EOF。",
       "type": "choice",
       "group": "进程并发与连接归属",
-      "prompt": "子进程已回显完毕并关闭 connfd 后退出。父进程一直保留自己的 connfd 副本，而且没有 shutdown，客户端等 EOF 时可能发生什么？",
+      "prompt": "客户已发完请求并关闭自己的写方向。子进程回显后关闭 connfd 并退出，父进程漏掉了代码中最后一行。假设服务端没有调用 shutdown，连接无异常。客户读完回显后，再阻塞读取 1 字节，可能出现哪种情况？",
       "choices": [
-        "父进程的引用可能推迟最终关闭，客户端仍在等待",
-        "客户端一定已收到 EOF",
-        "只会改变客户端 fd 的整数编号",
-        "父进程变成僵尸"
+        "父进程仍持有连接引用，客户可能继续等待 EOF",
+        "子进程已经退出，客户的这次 read 必然返回 0",
+        "父进程保留 fd 会改变客户端的描述符编号",
+        "父进程将因未关闭 fd 而成为僵尸进程"
       ],
       "correct": 0,
-      "explanation": "答案为 A。\n① 从 accept 后开始数，服务端有 1 份引用。fork 后父子各持 1 份，合计 2 份。\n② 子进程关闭并退出后只剩父进程的 1 份。父进程虽然不写，但仍然保有连接，不能由子进程退出推出已发送 FIN。\n③ 客户端读完回显内容再读时，可能一直等。正常关闭且没有别的引用时，对端读完剩余数据后才能读到 0。",
+      "explanation": "答案为 A。\n① 从 accept 后开始数，服务端有 1 份引用。fork 后父子各持 1 份，合计 2 份。\n② 子进程关闭并退出后只剩父进程的 1 份。父进程虽然不写，但仍然保有连接，不能由子进程退出推出已发送 FIN。\n③ 客户端读完回显内容再读时，可能一直等。正常关闭且没有别的引用时，对端读完剩余数据后才能读到 0。\n④ 即便子进程省略最后一次 close，正常退出也会关闭自己的 fd。waitpid 回收退出状态，无法替父进程关闭它还持有的 fd。",
       "source": "课件 12《并发编程》P5–16；24251 回忆卷 P1",
       "lesson": {
         "concept": "子进程关掉连接后，谁还握着引用",
@@ -129,7 +130,7 @@ registerTopic({
         "options": [
           "A．父进程漏关是引用数没有归零的原因。",
           "B．读完已到达的数据和收到对端的正常关闭是两件事。",
-          "C．服务器 close 无法修改客户进程的 fd 表。",
+          "C．父进程的描述符表与客户端的表相互独立，客户端的 fd 编号不会改变。",
           "D．仍运行的父进程不会因此成为僵尸，退出未被回收的孩子才可能成为僵尸。"
         ],
         "trace": {
@@ -185,33 +186,34 @@ registerTopic({
             }
           ]
         }
-      }
+      },
+      "code": "if (Fork() == 0) {\n    Close(listenfd);\n    echo(connfd);\n    Close(connfd);\n    exit(0);\n}\n// Close(connfd);    /* 父进程漏关 */"
     },
     {
       "id": "conc-04",
       "tip": "先沿“一个客户迟迟不输入”走一遍父子流程，再检查子进程退出后，父进程何时回收它。",
       "type": "long",
       "group": "进程并发与连接归属",
-      "prompt": "设计按进程并发的行回显服务器。给出从 accept 到子进程退出的执行顺序，并说明一个客户长时间不输入时，为什么其他客户仍能得到服务。",
+      "prompt": "阅读进程版 Echo 服务器的主循环。假设调用均成功，子进程在 echo 中按行回显。客户 A 建立连接后一直不发数据，此时客户 B 请求连接。补全代码并解释执行过程。",
       "fields": [
         {
-          "label": "父进程的职责及 fd 处理",
+          "label": "① 补出父分支的 ③。父进程如何继续接待并回收已退出的子进程？",
           "answers": [
             "循环 accept 后 fork，父进程及时关闭该 connfd 副本并回到 accept，使用合适的 waitpid 机制回收已终止子进程。"
           ],
           "mode": "self"
         },
         {
-          "label": "子进程的职责及 fd 处理",
+          "label": "② 补出子分支的 ①、②，说明 echo 如何读写及何时结束。",
           "answers": [
             "子进程关闭 listenfd，在独有的服务流程中从 connfd 读行并按实际长度回显，遇 EOF 关闭 connfd 并退出。"
           ],
           "mode": "self"
         },
         {
-          "label": "并发性与资源管理",
+          "label": "③ A 阻塞时 B 能否获得服务？若父进程每轮都阻塞等待本次子进程退出，会怎样？",
           "answers": [
-            "阻塞读取只挂起对应子进程；父进程仍能接受下一个客户。及时关闭不用的引用可避免泄漏并使连接正常结束。"
+            "阻塞读取只挂起对应子进程；父进程仍能接受下一个客户。及时关闭不用的引用可避免泄漏并使连接正常结束。若每轮阻塞等待 A 的子进程结束，父进程便不能及时 accept B。"
           ],
           "mode": "self"
         }
@@ -241,15 +243,16 @@ registerTopic({
             "focus": "父进程漏关时，子进程退出后还剩几份服务端引用？"
           }
         ],
-        "solutionCode": "/* 课件式正常路径，sigchld_handler 负责回收子进程 */\nSignal(SIGCHLD, sigchld_handler);\nfor (;;) {\n    int connfd = Accept(listenfd, NULL, NULL);\n    if (Fork() == 0) {\n        Close(listenfd);\n        echo(connfd);\n        Close(connfd);\n        exit(0);\n    }\n    Close(connfd);\n}"
-      }
+        "solutionCode": "/* 课件式正常路径，sigchld_handler 负责回收子进程 */\nSignal(SIGCHLD, sigchld_handler);\nfor (;;) {\n    int connfd = Accept(listenfd, NULL, NULL);\n    if (Fork() == 0) {\n        Close(listenfd);\n        echo(connfd);\n        Close(connfd);\n        exit(0);\n    }\n    Close(connfd);\n}\n\nvoid sigchld_handler(int sig) {\n    int saved = errno;\n    while (waitpid(-1, NULL, WNOHANG) > 0) {}\n    errno = saved;\n}"
+      },
+      "code": "Signal(SIGCHLD, sigchld_handler);\nfor (;;) {\n    int connfd = Accept(listenfd, NULL, NULL);\n    if (Fork() == 0) {\n        /* ① */\n        echo(connfd);\n        /* ② */\n        exit(0);\n    }\n    /* ③ */\n}"
     },
     {
       "id": "conc-05",
       "tip": "分开画执行现场与地址空间。每个线程有自己的栈和寄存器，但其他线程拿到指针后仍能访问有效的栈对象。",
       "type": "choice",
       "group": "线程模型与生命周期",
-      "prompt": "同一进程中两个 POSIX 线程通常各自拥有哪组状态？",
+      "prompt": "同一进程中的两个 POSIX 线程切换执行时，下列哪组状态需要为每个线程分别保存？",
       "choices": [
         "独立的堆和独立的打开文件表",
         "程序计数器、寄存器上下文和各自的栈",
@@ -289,17 +292,17 @@ registerTopic({
       "tip": "先判断是否还需要有人等待线程完成。可连接线程安排一次 join；已分离的线程不再安排 join。",
       "type": "fill",
       "group": "线程模型与生命周期",
-      "prompt": "默认可连接线程由另一个线程等待其结束并回收资源。若改为分离状态，其终止后由系统自动回收相关线程资源。填入对应接口名。",
+      "prompt": "对默认创建的可连接线程，分别写出符合下列要求的 pthread 接口名。两问相互独立。",
       "fields": [
         {
-          "label": "等待指定线程结束并回收",
+          "label": "① 等待指定线程终止并回收其资源。",
           "answers": [
             "pthread_join"
           ],
           "mode": "text"
         },
         {
-          "label": "把一个可连接线程置为分离状态",
+          "label": "② 将指定线程设为分离状态，使其终止时自动回收相关资源。",
           "answers": [
             "pthread_detach"
           ],
@@ -332,12 +335,12 @@ registerTopic({
       "tip": "在每种退出调用旁标出影响范围。工作线程若误用进程级 exit，其他客户的服务也会一起停止。",
       "type": "choice",
       "group": "线程模型与生命周期",
-      "prompt": "工作线程调用 exit(0) 想结束自己的任务，而同进程其他线程仍需服务。正确的分析是？",
+      "prompt": "某服务器中，工作线程 A 执行以下函数，线程 B 尚在为其他客户服务。关于最后一行的影响及改法，正确的是（　）。",
       "choices": [
-        "exit 只结束调用线程",
-        "pthread_join 会执行 exit 的逆操作",
-        "工作线程必须用 kill 停止自己",
-        "exit 会终止整个进程，工作线程可从线程例程返回或调用 pthread_exit"
+        "exit(0) 只终止 A，B 仍可继续服务",
+        "主线程可用 pthread_join 恢复被 exit 终止的线程",
+        "必须用 kill 代替 exit 才能只终止 A",
+        "exit 会结束整个进程，A 可改用 return NULL 或 pthread_exit(NULL)"
       ],
       "correct": 3,
       "explanation": "答案为 D。\n① 假设线程 A、B 分别回显两个客户的数据。A 调用 exit(0) 时进程终止，B 的服务也跟着结束。0 只是退出状态。\n② 若只想让 A 结束，可以从 A 的线程入口函数返回，或在 A 中调用 pthread_exit(NULL)。只要还有活线程，进程就可以继续运行。\n③ 再决定谁回收 A 的线程资源。可连接线程由同伴 join，分离线程在结束时自动回收。",
@@ -362,41 +365,42 @@ registerTopic({
         "options": [
           "A．exit 影响整个进程。",
           "B．join 只能等目标线程结束，无法恢复已退出的进程。",
-          "C．用线程例程返回即可，不需要发送信号。",
+          "C．kill 向进程或进程组发信号。工作线程可以直接从入口函数返回。",
           "D．工作线程可单独返回，其他线程继续服务。"
         ]
-      }
+      },
+      "code": "void *worker(void *arg) {\n    serve(arg);\n    exit(0);\n}"
     },
     {
       "id": "conc-08",
       "tip": "分别追踪 connfd 变量的地址、其中保存的整数和描述符表项；复制整数后，同一进程仍共享那张表。",
       "type": "long",
       "group": "线程模型与生命周期",
-      "prompt": "主线程为客户 A、B 分别创建线程，把同一个循环局部变量 connfd 的地址传给两个线程。A 的工作线程尚未读取该地址，主线程就把 B 的 fd 存进 connfd。",
+      "prompt": "以下线程版 Echo 服务器先后接受 A、B 的连接，描述符分别为 6、7。按课件的交错模型，线程 A 直到第二次赋值后才读参数。找出错误并给出修改方案。",
       "fields": [
         {
-          "label": "可能出现什么具体错误？",
+          "label": "① 线程 A 可能读到哪个 fd？这对两条连接有什么影响？",
           "answers": [
             "A 的线程可能读到 B 的描述符；两个线程可能同时操作或关闭 B 的连接，A 的连接可能无人服务。"
           ],
           "mode": "self"
         },
         {
-          "label": "设计独立传参及资源回收方案",
+          "label": "② 改写传参部分，说明参数内存、连接和线程资源分别如何释放。",
           "answers": [
             "每个连接使用具备足够生命周期的独立参数存储：例如分配一个 int 保存 fd，工作线程先复制数值再 free 参数，服务完 close(fd)。线程选择 detach 或由其他线程 join。"
           ],
           "mode": "self"
         },
         {
-          "label": "为什么主线程不能照抄进程版的 close(connfd)？",
+          "label": "③ 线程创建成功后，主线程能否像进程版那样立即 Close(connfd)？说明理由。",
           "answers": [
             "同进程线程共享描述符表，主线程关闭该 fd 会使工作线程也失去这个表项。成功交接后由工作线程统一关闭。"
           ],
           "mode": "self"
         }
       ],
-      "explanation": "① 举例，接受 A 时写入 6，把 &connfd 交给线程 A。若它尚未解引用，接待线程就把原位置改成 7，按题设交错，A 也可能去服务 B。A 的连接被遗忘，两个线程还可能重复关闭同一编号。\n② 每次接入分配一个独立 int，先存好 fd，再传这块内存的指针。工作线程先复制数值，再 free 参数，最后在服务结束时 close(fd)。\n③ 复制整数不会增加描述符表项。主线程若照搬父进程的 close，工作线程用到的编号可能已经失效或被下一次 accept 复用。\n④ 用 detach 或 join 处理线程回收。无同步地读写同一个 connfd 还构成 C 数据竞争，不能把示例中的 7 看成必然结果。",
+      "explanation": "① 举例，接受 A 时写入 6，把 &connfd 交给线程 A。若它尚未解引用，接待线程就把原位置改成 7，按题设交错，A 也可能去服务 B。A 的连接被遗忘，两个线程还可能重复关闭同一编号。\n② 每次接入分配一个独立 int，先存好 fd，再传这块内存的指针。工作线程先复制数值，再 free 参数，最后在服务结束时 close(fd)。\n③ 复制整数不会增加描述符表项。主线程若照搬父进程的 close，工作线程用到的编号可能已经失效或被下一次 accept 复用。\n④ 用 detach 或 join 处理线程回收。无同步地读写同一个 connfd 还构成 C 数据竞争，不能把示例中的 7 看成必然结果。\n以上是用课件交错说明风险。真实 C 程序中，无同步地读写同一个 int 构成数据竞争，不能依赖某个确定的读取结果。",
       "source": "课件 12《并发编程》P38–42、14《同步：进阶》P28–32；24251 回忆卷 P1",
       "lesson": {
         "concept": "传给线程的是一个地址，还是一份独立的编号",
@@ -480,14 +484,15 @@ registerTopic({
             }
           ]
         }
-      }
+      },
+      "code": "int connfd;\nfor (;;) {\n    connfd = Accept(listenfd, NULL, NULL);\n    Pthread_create(&tid, NULL, worker, &connfd);\n}\n// worker 中\nint fd = *(int *)arg;\necho(fd);\nClose(fd);"
     },
     {
       "id": "conc-09",
-      "tip": "先看声明中的 static，再看多次调用是否指向同一地址。局部名字并不能保证线程独占存储。",
+      "tip": "先确定有几个实例，再判断对它的读写是否同步。static 延长生存期，并不让 ++ 成为原子操作。",
       "type": "choice",
       "group": "共享变量与指令交错",
-      "prompt": "函数内的 static int visits 被同一进程中的多个线程调用。对这个变量的描述哪项正确？",
+      "prompt": "两个线程分别调用 visit。关于其中 visits 的存储期和共享性，下列说法正确的是（　）。",
       "choices": [
         "每次函数返回就销毁",
         "每个线程都有一个天然私有副本",
@@ -520,24 +525,25 @@ registerTopic({
           "C．两个调用引用同一个 visits。",
           "D．只要无同步地并发读写同一对象，就有竞争风险。"
         ]
-      }
+      },
+      "code": "void visit(void) {\n    static int visits = 0;\n    ++visits;\n}"
     },
     {
       "id": "conc-10",
       "tip": "分别记下两线程读到的旧值，再各自加一写回。按题设交错，第二次写回未必使共享值再加一。",
       "type": "fill",
       "group": "共享变量与指令交错",
-      "prompt": "在课件的顺序一致指令模型中，每个线程执行一次“读 cnt、局部加 1、写回”。cnt 初值 5，两线程都先读到 5，再依次写回。",
+      "prompt": "按课件的指令模型，cnt 初值为 5，两个线程各执行一次 cnt++。L 表示读入各自寄存器，U 表示寄存器加 1，S 表示写回。写出下列两种调度的最终 cnt。",
       "fields": [
         {
-          "label": "最后的 cnt",
+          "label": "① 轨迹甲",
           "answers": [
             "6"
           ],
           "mode": "number"
         },
         {
-          "label": "若完全串行执行，最后的 cnt",
+          "label": "② 轨迹乙",
           "answers": [
             "7"
           ],
@@ -563,14 +569,15 @@ registerTopic({
             "focus": "把图中的初值换成 5 再推一遍。"
           }
         ]
-      }
+      },
+      "code": "甲    L₁  L₂  U₁  U₂  S₁  S₂\n乙    L₁  U₁  S₁  L₂  U₂  S₂"
     },
     {
       "id": "conc-11",
       "tip": "画出 T2 手中指针的箭头。它若落在 T1 的同一个有效对象上，该实例就已经被两个线程共享。",
       "type": "choice",
       "group": "共享变量与指令交错",
-      "prompt": "T1 将仍在有效期内的栈变量地址传给 T2，两个线程随后都访问这个对象。按课件“被多个线程引用”的定义，该实例属于哪一类？",
+      "prompt": "线程 T1 把栈上变量 x 的地址传给 T2。x 的生存期覆盖两次访问，T1 读 x，T2 通过指针读 x。按课件中共享变量的定义，正确的是（　）。",
       "choices": [
         "共享对象，是否需要同步还取决于访问方式",
         "私有对象，T2 不可能解引用",
@@ -610,26 +617,26 @@ registerTopic({
       "tip": "按给定顺序逐条走，将共享 x、T1 寄存器、T2 寄存器分三栏，遇到 S 才更新共享 x。",
       "type": "long",
       "group": "共享变量与指令交错",
-      "prompt": "两线程分别执行 L（读共享 x）、U（寄存器自增）、S（写回），每个线程内部顺序固定。初值 x=0。轨迹甲是 L1 U1 L2 U2 S2 S1；轨迹乙是 L2 U2 S2 L1 U1 S1。",
+      "prompt": "两个线程各对初值为 0 的 x 执行一次自增。每个线程依次执行 L、U、S。按下面给出的两种交错顺序作答。",
       "fields": [
         {
-          "label": "轨迹甲最终 x",
+          "label": "① 轨迹甲执行完毕时 x 的值是多少？",
           "answers": [
             "1"
           ],
           "mode": "number"
         },
         {
-          "label": "轨迹乙最终 x",
+          "label": "② 轨迹乙执行完毕时 x 的值是多少？",
           "answers": [
             "2"
           ],
           "mode": "number"
         },
         {
-          "label": "用进度图或文字指出需要禁止哪类重叠",
+          "label": "③ 在进度图中应禁止哪种重叠？说明 P、V 应分别放在哪两条指令外侧。",
           "answers": [
-            "应禁止两个控制流同时处于针对同一 x 的读—改—写临界区，保证一方从读到写回期间另一方不能开始该临界区。"
+            "应禁止两个控制流同时处于针对同一 x 的读—改—写临界区，保证一方从读到写回期间另一方不能开始该临界区。在 L 前 P，在 S 后 V，共用初值为 1 的 mutex。"
           ],
           "mode": "self"
         }
@@ -791,19 +798,20 @@ registerTopic({
             }
           ]
         }
-      }
+      },
+      "code": "Lᵢ   rᵢ = x\nUᵢ   rᵢ = rᵢ + 1\nSᵢ   x = rᵢ\n\n甲   L₁ U₁ L₂ U₂ S₂ S₁\n乙   L₂ U₂ S₂ L₁ U₁ S₁"
     },
     {
       "id": "conc-13",
       "tip": "把初值 1 画作一张通行证。确认当前持有者是否已经执行 V，再判断第二个 P 是否能返回。",
       "type": "choice",
       "group": "信号量、互斥与顺序",
-      "prompt": "互斥信号量初始化为 1。两个线程都遵守 P(m); 临界区; V(m)。若第一个线程已完成 P 且尚未执行 V，第二个线程执行 P 会怎样？",
+      "prompt": "两个线程共用初值为 1 的信号量 m，均执行 P(m)、临界区、V(m)。T1 已成功执行 P(m)，尚未执行 V(m)。此时 T2 执行 P(m) 会怎样？",
       "choices": [
-        "把 m 改为 2 后直接通过",
-        "临时复制一个 m",
-        "强迫第一个线程退出",
-        "等待许可可用，不能同时进入临界区"
+        "将 m 加 1 并进入临界区",
+        "在自己的 m 副本上减 1，继续执行",
+        "抢占 T1 已获得的许可",
+        "等待许可，暂时无法进入临界区"
       ],
       "correct": 3,
       "explanation": "答案为 D。\n① T1 完成 P 后，m 从 1 变成 0。哪怕调度器这时改让 T2 运行，T1 的许可也不会自动归还。\n② T2 执行 P 时看见 0，阻塞在这一步。按课件的非负模型，m 仍为 0，T2 还没进入临界区。\n③ T1 执行 V 后，等待者才有机会继续。被唤醒只表示能够参与调度，不能推断它已经拿到锁。",
@@ -826,9 +834,9 @@ registerTopic({
           }
         ],
         "options": [
-          "A．P 成功时减一，不会把值改成 2。",
+          "A．P 成功才会减一，执行加一的是 V。",
           "B．两个线程必须使用同一信号量。",
-          "C．等待不会迫使持有者退出。",
+          "C．调度器可以切换线程，切换不会转移锁的持有权。",
           "D．许可尚未归还，第二个线程必须等。"
         ]
       }
@@ -838,17 +846,17 @@ registerTopic({
       "tip": "只对成功的 P 扣一份资源，每个 V 还一份；在“归还前”和“归还后”各记一次，避免混读两问。",
       "type": "fill",
       "group": "信号量、互斥与顺序",
-      "prompt": "容器中有 5 个完全相同的可用资源，信号量按可用资源数初始化。三次 P 成功且没有 V。随后归还一个资源并执行 V。无其他线程操作。",
+      "prompt": "信号量 s 初值为 5。按如下顺序执行，期间无其他操作。填写两个注释处 s 的值。",
       "fields": [
         {
-          "label": "三次 P 后信号量值",
+          "label": "① 第三次 P 成功后",
           "answers": [
             "2"
           ],
           "mode": "number"
         },
         {
-          "label": "一次 V 后信号量值",
+          "label": "② V 执行后",
           "answers": [
             "3"
           ],
@@ -874,14 +882,15 @@ registerTopic({
             "focus": "把 sem_init 最后一个参数与初始许可数对应起来。"
           }
         ]
-      }
+      },
+      "code": "P(&s); P(&s); P(&s);   /* ① */\nV(&s);                 /* ② */"
     },
     {
       "id": "conc-15",
       "tip": "分别模拟 T2 先到、T1 先到。两种调度都必须满足 A 完成后 B 才能开始。",
       "type": "choice",
       "group": "信号量、互斥与顺序",
-      "prompt": "希望保证 T2 的 B 必须在 T1 的 A 完成后开始。信号量 done 的正确初值和操作顺序是哪一组？",
+      "prompt": "T1 执行 A，T2 执行 B。两者启动顺序不定，且 A、B 各执行一次。下列哪组操作能保证 B 在 A 完成后才开始？",
       "choices": [
         "done=1；T2 先 V 再 B",
         "done=0；T1 做完 A 后 V，T2 在 B 前 P",
@@ -922,26 +931,26 @@ registerTopic({
       "tip": "在两个阶段上方分别标允许并行的人数。若把整段包在同一把互斥锁里，会把本可并行的预处理也串行化。",
       "type": "long",
       "group": "信号量、互斥与顺序",
-      "prompt": "日志系统允许 3 个线程同时进行预处理，但写入同一条日志记录时只允许一个线程进入。两个阶段不嵌套。",
+      "prompt": "日志系统允许最多 3 个线程同时预处理。一条日志由时间戳和正文组成，不同记录的两次写入不得交错。预处理与写日志两个阶段不嵌套。",
       "fields": [
         {
-          "label": "控制预处理并发数的信号量初值",
+          "label": "① 限制预处理并发数的信号量 slots 初值是多少？",
           "answers": [
             "3"
           ],
           "mode": "number"
         },
         {
-          "label": "保护日志记录完整性的信号量初值",
+          "label": "② 保护日志的信号量 log_mutex 初值是多少？",
           "answers": [
             "1"
           ],
           "mode": "number"
         },
         {
-          "label": "写出两个阶段各自的 P/V 位置，并说明同步边界",
+          "label": "③ 插入 P、V 操作，说明为什么不能把两次写入分别加锁。",
           "answers": [
-            "P(slots) 后预处理、V(slots)；P(log_mutex) 后写完整的一条记录、V(log_mutex)。一条记录由多次写入组成时，应把所有相关步骤纳入同一临界区。"
+            "P(slots) 后预处理、V(slots)；P(log_mutex) 后写完整的一条记录、V(log_mutex)。一条记录由多次写入组成时，应把所有相关步骤纳入同一临界区。分开加锁可能写出时间 A、时间 B、正文 A、正文 B。"
           ],
           "mode": "self"
         }
@@ -966,31 +975,32 @@ registerTopic({
           }
         ],
         "solutionCode": "/* 共享信号量的初值分别为 3、1 */\nP(&slots);\npreprocess();\nV(&slots);\n\nP(&log_mutex);\nwrite_timestamp();\nwrite_message();\nV(&log_mutex);"
-      }
+      },
+      "code": "/* 每个线程均执行下面三行 */\npreprocess();\nwrite_timestamp();\nwrite_message();"
     },
     {
       "id": "conc-17",
       "tip": "在题设的静止时刻核对 slots+items 是否等于容量，再单独填保护队列结构的 mutex。",
       "type": "fill",
       "group": "生产者、消费者与读写者",
-      "prompt": "容量为 6 的有界队列已有 2 项，此时没有在途的入队/出队操作。用 slots、items、mutex 分别记录空位、已有项目与互斥许可。",
+      "prompt": "容量为 6 的共享缓冲区已存入 2 项。此刻没有任何线程正在执行插入或移除操作。按课件的有界缓冲区方案，填写此时各信号量的值。",
       "fields": [
         {
-          "label": "slots 初值",
+          "label": "① slots",
           "answers": [
             "4"
           ],
           "mode": "number"
         },
         {
-          "label": "items 初值",
+          "label": "② items",
           "answers": [
             "2"
           ],
           "mode": "number"
         },
         {
-          "label": "mutex 初值",
+          "label": "③ mutex",
           "answers": [
             "1"
           ],
@@ -1094,12 +1104,12 @@ registerTopic({
       "tip": "用满队列检验顺序。若生产者拿着 mutex 等空位，消费者还能否得到 mutex 并腾出空位？",
       "type": "choice",
       "group": "生产者、消费者与读写者",
-      "prompt": "在课件的有界缓冲区方案中，生产者应先执行哪一组操作？",
+      "prompt": "按课件的有界缓冲区方案，生产者插入一项数据前，应按什么顺序申请信号量？",
       "choices": [
-        "P(mutex)，再等待空位，即使队列已满",
-        "先 V(items)，再写数据",
-        "先 P(slots)，再 P(mutex)，之后写队列",
-        "只 P(items)，其余交给消费者"
+        "P(mutex)，P(slots)",
+        "V(items)，P(mutex)",
+        "P(slots)，P(mutex)",
+        "P(items)，P(mutex)"
       ],
       "correct": 2,
       "explanation": "答案为 C。\n① 正确顺序是 P(slots) 预订空位，成功后 P(mutex) 保护队列修改。若队满，生产者在第一步就停下，消费者仍可取走一项。\n② 插入完成后 V(mutex) 归还钥匙，再 V(items) 通知多了一项。消费者取走一项后才 V(slots)。\n③ 反过来试一次。队满时生产者拿着 mutex 等 slots，消费者拿到 items 后又等 mutex，双方都到不了释放对方所需资源的那一步。",
@@ -1135,7 +1145,7 @@ registerTopic({
       "tip": "设想每次最后一名读者离开之前，又有一名读者加入。追踪 readcnt 还能不能降到零。",
       "type": "choice",
       "group": "生产者、消费者与读写者",
-      "prompt": "读者优先算法用 readcnt 计数，只在第一个读者进入、最后一个读者离开时分别获得与释放写锁。哪种结果可能发生？",
+      "prompt": "读者优先的读写者算法中，第一个读者执行 P(w)，最后一个离开的读者执行 V(w)。若不断有新读者加入，可能出现哪种情况？",
       "choices": [
         "读者必须完全串行",
         "持续到达的读者可能让写者长时间等待",
@@ -1175,38 +1185,38 @@ registerTopic({
       "tip": "把“已入队等待”和“已被工作线程取出”分开计数。慢客户可以长期占着工作线程，因此回显要在队列锁外完成。",
       "type": "long",
       "group": "生产者、消费者与读写者",
-      "prompt": "用 1 个接收线程、4 个预先创建的工作线程，以及容量为 8 的初始空队列实现 Echo 服务。主线程 accept 后只把 connfd 入队，工作线程取出后服务至 EOF。",
+      "prompt": "某预线程化 Echo 服务器使用一个主线程、4 个工作线程和容量为 8 的空缓冲区。阅读简化代码，假设所有调用成功，工作线程服务到 EOF。",
       "fields": [
         {
-          "label": "初始 items",
+          "label": "① 初始化后 items 的值是多少？",
           "answers": [
             "0"
           ],
           "mode": "number"
         },
         {
-          "label": "初始 slots",
+          "label": "② 初始化后 slots 的值是多少？",
           "answers": [
             "8"
           ],
           "mode": "number"
         },
         {
-          "label": "已各自阻塞在 echo 中的最大工作线程数",
+          "label": "③ 最多有几个工作线程能同时阻塞在 echo_cnt 中？",
           "answers": [
             "4"
           ],
           "mode": "number"
         },
         {
-          "label": "队列满时谁等待什么？工作线程应何时释放队列互斥锁？",
+          "label": "④ 缓冲区已满且所有工作线程均忙。主线程又成功接入一个客户，在工作线程取走下一项前会在哪一步等待？工作线程应在何时释放队列锁？解释原因。",
           "answers": [
-            "接收线程在 P(slots) 等待空位，不能持有队列互斥锁等待。工作线程仅在移除描述符时持锁，取出后释放锁并通知 slots，在锁外回显、最后关闭 connfd。"
+            "接收线程在 P(slots) 等待空位，不能持有队列互斥锁等待。工作线程仅在移除描述符时持锁，取出后释放锁并通知 slots，在锁外回显、最后关闭 connfd。 带锁回显可能让一个慢客户阻塞整个队列。"
           ],
           "mode": "self"
         }
       ],
-      "explanation": "① 空队列还没有可取的连接，所以 items = 0。共有 8 个位置可入队，所以 slots = 8。\n② 四个工作线程若各取走一个连接，就能同时有 4 个线程卡在 echo。取走时位置已经归还，这四个连接不占队列的八格。\n③ 队满时接收线程阻塞在 P(slots)，手中可能还握有一个刚 accept、没能入队的 fd。不能拿着队列锁去等待。\n④ 工作线程取出 fd 后释放 mutex 并 V(slots)，在锁外 echo，最后 close。否则一个慢客户会让其他线程连取队首的机会都没有。",
+      "explanation": "① sbuf_init 建立空队列。没有现成的连接可取，items = 0。八个位置都可用，slots = 8。保护队列的 mutex 初值为 1。\n② 每次 sbuf_remove 先把 fd 移出队列，再交给工作线程。四个工作线程各服务一个慢客户时，能有 4 个线程阻塞在 echo_cnt。队列容量 8 只决定可排队的数量。\n③ 队满时，主线程可能已经从 Accept 得到了下一个 fd，却在 sbuf_insert 的 P(slots) 等待。此时这个 fd 还在主线程手中，尚未入队。\n④ 工作者在锁内取出 fd，随后 V(mutex)、V(slots)，再执行 echo_cnt。若带着队列锁等待网络输入，其他线程也无法操作队列。回显结束后由工作线程 Close(fd)。",
       "source": "课件 14《同步：进阶》P4–19",
       "lesson": {
         "concept": "把等候队列和正在服务的连接分开数",
@@ -1231,20 +1241,21 @@ registerTopic({
             "focus": "确认释放队列锁在函数返回之前。"
           }
         ],
-        "solutionCode": "/* 工作线程循环，sbuf_remove 在返回前已解锁 */\nfor (;;) {\n    int fd = sbuf_remove(&sbuf);\n    echo(fd);\n    Close(fd);\n}"
-      }
+        "solutionCode": "/* sbuf_remove 的关键步骤 */\nP(&sp->items);\nP(&sp->mutex);\nint fd = sp->buf[(++sp->front) % sp->n];\nV(&sp->mutex);\nV(&sp->slots);\nreturn fd;   // 回到工作线程后才调用 echo_cnt"
+      },
+      "code": "#define NTHREADS 4\n#define SBUFSIZE 8\n\n/* 主线程 */\nsbuf_init(&sbuf, SBUFSIZE);\nfor (int i = 0; i < NTHREADS; ++i)\n    Pthread_create(&tid[i], NULL, worker, NULL);\nfor (;;) {\n    int fd = Accept(listenfd, NULL, NULL);\n    sbuf_insert(&sbuf, fd);\n}\n\n/* 每个工作线程 */\nPthread_detach(Pthread_self());\nfor (;;) {\n    int fd = sbuf_remove(&sbuf);\n    echo_cnt(fd);\n    Close(fd);\n}"
     },
     {
       "id": "conc-21",
       "tip": "标出解锁与复制结果的时刻。另一线程若能在两者之间改写静态数组，拿到指针仍不足以保住这次结果。",
       "type": "choice",
       "group": "线程安全、竞争与死锁",
-      "prompt": "两个线程都使用返回同一静态字符数组指针的格式化函数。即使函数内部加锁后返回指针，调用者之后才复制字符串，仍有哪种风险？",
+      "prompt": "两个线程调用下列函数。按给定顺序，T1 先调用 format，T2 调用并返回，最后 T1 才复制结果。mutex 初值为 1。下列说法正确的是（　）。",
       "choices": [
-        "返回指针会自动加上只读锁",
-        "静态数组会被编译为每线程一份",
-        "函数退出时静态数组必定消失",
-        "另一线程可能在复制之前覆盖该数组"
+        "函数返回指针后，原来的锁一直保护它直到复制结束",
+        "两个线程各有独立的静态数组，T1 得到 A",
+        "函数返回时 buf 生命周期结束，p 已经悬空",
+        "T2 覆盖了共享数组，T1 复制到 B"
       ],
       "correct": 3,
       "explanation": "答案为 D。\n① T1 先调用格式化函数，把 A 写入静态数组，得到指针 p 并退出函数。此时内部的锁已释放。\n② T2 进入同一函数，把 B 写到同一地址。随后 T1 才复制 p 指向的字符串，即使两次函数调用完全串行，它也可能取到 B。\n③ 优先让调用者传入独立缓冲区。若接口不能改，所有调用者须用同一把外层锁把调用和复制一起包住，完成后使用自己的副本。",
@@ -1270,16 +1281,18 @@ registerTopic({
           "A．指针不附带锁，函数返回以后别人仍可改写。",
           "B．普通静态数组由所有调用共享。",
           "C．静态对象能跨调用存在，问题出在内容被覆盖。",
-          "D．指针有效并不能保证其中的内容还是原结果。"
-        ]
-      }
+          "D．按给定顺序，p 的地址仍然有效，数组里的内容已经由 A 变为 B。"
+        ],
+        "solutionCode": "/* 改为由调用方提供独立空间，假设 src 可放入 dst */\nchar *format_to(const char *src, char *dst) {\n    return strcpy(dst, src);\n}\n\n/* 若复用原接口，所有调用者都须遵守这把外层锁 */\nP(&outer);           // outer 与 format 内的 mutex 不同\nchar *p = format(src);\nstrcpy(private_buf, p);\nV(&outer);"
+      },
+      "code": "char *format(const char *s) {\n    static char buf[32];\n    P(&mutex);\n    strcpy(buf, s);\n    V(&mutex);\n    return buf;\n}\n/* T1 */  char *p = format(\"A\");\n/* T2 */  format(\"B\");\n/* T1 */  strcpy(dest, p);   // dest 容量足够"
     },
     {
       "id": "conc-22",
       "tip": "检查两次调用的缓冲区是否独立、调用链中是否隐藏共享状态。题干同时给出了这两个前提。",
       "type": "choice",
       "group": "线程安全、竞争与死锁",
-      "prompt": "函数只操作各调用者传入的独立缓冲区、自动局部变量，不调用不安全函数，也不依赖共享可变状态。按课件的定义应如何判断？",
+      "prompt": "某函数仅访问调用者各自独立的缓冲区和自动局部变量，不依赖共享可变状态，只调用可重入函数。按课件定义，应如何判断？",
       "choices": [
         "它可重入，也可用于多线程并发调用",
         "只要传入指针就不能重入",
@@ -1319,10 +1332,10 @@ registerTopic({
       "tip": "画等待图，每条箭头从等待者指向持有所需锁的线程；再检查环内是否有人能先执行解锁。",
       "type": "fill",
       "group": "线程安全、竞争与死锁",
-      "prompt": "T1 已持有锁 A 并等待 B；T2 已持有 B 并等待 A。两把锁都不可抢占，两个线程都只在取得第二把锁后才释放。这个现象叫什么？",
+      "prompt": "T1 持有 A 并等待 B，T2 持有 B 并等待 A。两把锁都不可抢占，两线程都要获得第二把锁才释放第一把。图示时刻发生了什么现象？",
       "fields": [
         {
-          "label": "术语",
+          "label": "填写术语",
           "answers": [
             "死锁",
             "deadlock"
@@ -1356,24 +1369,24 @@ registerTopic({
       "tip": "把两次转账的实际加锁顺序都写出来。若一条先 7 后 12、另一条相反，锁名不同也救不了循环等待。",
       "type": "long",
       "group": "线程安全、竞争与死锁",
-      "prompt": "转账函数 move(src,dst) 先锁 src 再锁 dst。账户 X 的唯一编号为 7，Y 为 12。两个线程同时执行 move(X,Y) 和 move(Y,X)，且 X、Y 不同。",
+      "prompt": "账户 X、Y 的唯一编号分别为 7、12。两个线程分别调用 move(X,Y,n) 和 move(Y,X,n)，其中 n 为正数。要求修复循环等待，并保证一次转账的两项更新不可分割。",
       "fields": [
         {
-          "label": "若统一按编号升序加锁，两个线程应先锁哪一编号",
+          "label": "① 统一按账户编号升序申请锁时，两线程先锁哪一编号？",
           "answers": [
             "7"
           ],
           "mode": "number"
         },
         {
-          "label": "接下来锁哪一编号",
+          "label": "② 接下来锁哪一编号？",
           "answers": [
             "12"
           ],
           "mode": "number"
         },
         {
-          "label": "说明统一顺序为何可避免这两把锁形成循环等待，且为何仅把两条余额更新分开加锁不够",
+          "label": "③ 解释修复如何破坏循环等待。若分别对扣款、入账加锁，其他线程可能观察到什么？",
           "answers": [
             "所有线程先争同一把较小编号的锁，再申请较大编号的锁，不会出现两方各持一把等待另一把的反向顺序。转账应把扣款与入账作为一个受保护的整体，避免观察到半次转账。"
           ],
@@ -1400,7 +1413,8 @@ registerTopic({
           }
         ],
         "solutionCode": "/* 假设账号不同，余额检查等业务逻辑略 */\nAccount *first = src->id < dst->id ? src : dst;\nAccount *second = first == src ? dst : src;\nP(&first->lock);\nP(&second->lock);\nsrc->balance -= amount;\ndst->balance += amount;\nV(&second->lock);\nV(&first->lock);"
-      }
+      },
+      "code": "void move(Account *src, Account *dst, int amount) {\n    P(&src->lock);\n    P(&dst->lock);\n    src->balance -= amount;\n    dst->balance += amount;\n    V(&dst->lock);\n    V(&src->lock);\n}"
     }
   ]
 });

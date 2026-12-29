@@ -213,7 +213,7 @@ Sem_wait(&sp->slots);
 sp->buf[(++sp->rear) % sp->n] = item;
 Sem_post(&sp->mutex);
 Sem_post(&sp->items);`,
-    [number("① 生产者拿锁后，尚未取走任何产品，slots 的值是多少？",0),
+    [number("① 生产者刚执行完第一行，消费者还未运行，此时 slots 的值是多少？",0),
      explain("② 生产者和消费者分别会停在哪一步？为什么不能推进？","生产者持 mutex 等 slots。消费者能通过 P(items)，但卡在 P(mutex)，无法取走产品并 V(slots)，形成循环等待。"),
      explain("③ 只改前两行，写出正确的申请顺序。","先 Sem_wait(&sp->slots); 再 Sem_wait(&sp->mutex);。等待空位时不占用消费者需要的锁。")],
     "满队列上的死锁","slots 是空位，items 是已有产品，mutex 是唯一的队列钥匙。阻塞会让出 CPU，但不会自动归还已经取得的钥匙。",

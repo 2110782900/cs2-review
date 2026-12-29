@@ -1,0 +1,44 @@
+.cl{container-type:inline-size;margin:16px 0;padding:16px;border:1px solid var(--border);border-radius:12px;background:#f8faf7;color:var(--ink);font-size:15px;line-height:1.65;overflow-wrap:anywhere}
+.echo-panel>.cl{margin:0;border:0;border-radius:0 0 12px 12px}
+.cl p,.feedback .cl p{margin:8px 0;font-size:15px;line-height:1.75}
+.cl small{display:block;color:var(--muted);font-size:13px;line-height:1.7}
+.cl-row,.cl-pair,.cl-slots,.cl-chain,.cl-modes,.cl-meters,.cl-buffer,.cl-foot{display:flex;gap:8px;align-items:center;margin:12px 0}
+.cl-row>div,.cl-pair>section,.cl-meters>span,.cl-chain span{flex:1;min-width:0;border:1px solid var(--border);border-radius:9px;text-align:center;padding:10px 5px;background:white}
+.cl-row>div:nth-child(3){background:#fff2db;border-color:#eed3a8;color:#804408}
+.cl-arr{font:20px var(--mono);color:var(--green)}
+.cl-slots{gap:4px;margin:8px 0}
+.cl-slots span{display:grid;place-items:center;min-width:0;flex:1;height:28px;background:white;border:1px dashed #a5b9ac;color:#516a63;border-radius:4px}
+.cl-slots .occupied{background:#d9eee6;border:1px solid #9acbb6;color:#176552;font-size:10px}
+.cl-modes,.cl-foot{flex-wrap:wrap}
+.cl button{font:inherit;font-size:14px;padding:7px 12px;border-radius:8px;min-height:36px;background:white;border:1px solid #acc6b9;color:#174d3d}
+.cl button:hover:enabled{border-color:var(--green);box-shadow:0 0 0 1px var(--green)}
+.cl button[aria-pressed=true],.cl-pair button{background:#155e4b;color:white;border-color:transparent}
+.cl button:disabled{background:#edf0ed;color:#64726b;border-color:#dae2dc;cursor:default}
+.cl-pair>section{padding:10px;text-align:left}
+.cl-pair button{width:100%;margin-bottom:6px;padding:7px 2px}
+.cl-pair section div,.cl-meters span,.cl-chain span{font:15px/1.6 var(--mono);padding:5px 9px;border-radius:5px}
+.cl-meters b{font-size:19px;color:var(--green)}
+.cl .done{color:#61736e}
+.cl .next{background:#d9eee6;color:#10533e;font-weight:bold}
+.cl-buffer{justify-content:center;gap:14px}
+.cl-buffer .cl-slots{flex:1;max-width:178px}
+.cl-msg{padding:11px 14px;background:#e3f0ec;border-left:3px solid #267760;border-radius:4px;margin:10px 0}
+.cl .stop{background:#ffe7dd;color:#933d1a;border-color:#c56838}
+.cl pre{white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.7 var(--mono);background:white;padding:10px;border-radius:8px}
+.cl-term{padding:10px 14px;border-left:3px solid #70a795;background:#f1f7f4;color:#344f45;border-radius:4px;font-size:14px;line-height:1.75;margin:12px 0 16px;overflow-wrap:anywhere}
+.cl-term strong{color:var(--green);margin-right:10px}
+.cl .cl-chain{gap:4px}
+@container(max-width:490px){
+  .cl-row{flex-direction:column;gap:2px}
+  .cl-row>div{width:100%;padding:5px}
+  .cl-arr{transform:rotate(90deg)}
+  .cl-modes button{flex:1 1 110px}
+  .cl-pair>section{padding:4px}
+  .cl-pair section div,.cl-chain span,.cl-meters span{padding:6px 2px;font-size:13px}
+  .cl-meters b{display:block}
+  .cl-pair button{font-size:13px}
+}
+@media(max-width:480px){.cl{padding:10px}.cl-row,.cl-pair,.cl-meters{gap:4px}}
+
+@container(max-width:390px){.cl-modes button{flex:1 1 100%;padding:6px}.cl-pair button{min-height:40px}}
+.cl button:focus-visible{outline:3px solid #4286a9;outline-offset:2px}

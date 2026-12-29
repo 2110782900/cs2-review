@@ -26,7 +26,7 @@ const allQuestions = topics.flatMap(t=>t.questions);
 // 题库选做和个人选做各自独立，只有常规练习、进度和新抽题需要同时排除两者。
 const isOptional = q=>db.optionalById?.[q.id]===true;
 const core = q=>!q.supplemental && !isOptional(q);
-const collections = new Set(["@homework","@conc-homework","@conc-review","@io-samples",
+const collections = new Set(["@homework","@conc-sprint","@conc-homework","@conc-review","@io-samples",
   "@classroom","@code","@socket","@textbook","@exam"]);
 // 当前题库的所有大题都可以订正，旧轮次中的归档题保持原样。
 const correctionIds = new Set(allQuestions.filter(q=>q.type==="long").map(q=>q.id));
@@ -63,7 +63,9 @@ function pool(keepId) {
   return base.filter(q=>core(q) || (q.id===keepId && !q.supplemental));
 }
 function filtered(ignoreType=false,keepId) {
-  return pool(keepId).filter(q=>matchesGroup(q,ui.group) && (ignoreType || ui.type==="all" || ui.type===q.type));
+  const list=pool(keepId).filter(q=>matchesGroup(q,ui.group) && (ignoreType || ui.type==="all" || ui.type===q.type));
+  if(ui.group==="@conc-sprint")list.sort((a,b)=>concLab.sprint.indexOf(a.id)-concLab.sprint.indexOf(b.id));
+  return list;
 }
 // Navigation categories only; keep fine-grained question groups for related practice.
 const networkSections = [
@@ -86,6 +88,7 @@ function matchesGroup(q,group) {
     || (group==="@homework" && q.homeworkNo)
     || (group==="@network-homework" && q.networkHomework)
     || (group==="@conc-homework" && q.concHomework)
+    || (group==="@conc-sprint" && concLab.sprint.includes(q.id))
     || (group==="@conc-review" && q.concReview)
     || !!networkSections.find(s=>s.id===group)?.groups.includes(q.group);
 }
@@ -135,6 +138,9 @@ $("classroom-entry").onclick=()=>showCollection("@classroom");
 $("code-entry").onclick=()=>showCollection("@code");
 $("socket-entry").onclick=()=>showCollection("@socket","net");
 $("homework-entry").onclick=()=>showCollection(ui.topic==="net"?"@network-homework":"@homework");
+const labPanels=["pv-buffer","select-fds","lock-order","echo-fork"];
+$("pv-buffer").append(concLab.buffer());
+$("select-fds").append(concLab.events());
 $("conc-homework").onclick=()=>showCollection("@conc-homework","conc");
 $("conc-review").onclick=()=>showCollection("@conc-review","conc");
 $("lock-order").append(lockFigure());
@@ -180,20 +186,23 @@ function renderHeader() {
   const dedicated=conc && ui.group.startsWith("@conc-");
   $("conc-tools").hidden=!conc || !showShortcuts;
   if(!conc) {
-    $("lock-order").open=false;
-    $("echo-fork").open=false;
+    for(const id of labPanels)$(id).open=false;
   }
   $("conc-homework").setAttribute("aria-pressed",String(ui.group==="@conc-homework"));
   $("conc-review").setAttribute("aria-pressed",String(ui.group==="@conc-review"));
   $("types").hidden=inRound() || homework || chapterHW || dedicated;
-  if(dedicated){
+  if(conc && ui.group==="@conc-sprint"){
+    $("work-title").textContent="混合练习";
+    $("intro").textContent="先做两道单选、两道填空，再读线程池代码。与专题共用作答记录。";
+    $("hero-meta").innerHTML="<span>单选 2 题</span><span>填空 2 题</span><span>代码分析 1 题</span>";
+  } else if(dedicated){
     const hw=ui.group==="@conc-homework";
     $("work-title").textContent=hw?"智慧树作业":"期末总复习";
     $("intro").textContent=hw?"按原题顺序练习 10 道单选。第 4 题提交后可回放 X 到 Z 的路径。":"第 60–61 页的四个例题，拆成五道分步大题。先写推导，再对照代码自评和订正。";
     $("hero-meta").innerHTML="<span>"+filtered(true).length+" 道"+(hw?"单选题":"大题")+"</span><span>专题 05 · 并发编程</span>";
   }
   $("homework-entry").hidden=!hwCount || !showShortcuts || homework || chapterHW;
-  if(hwCount)$("homework-entry").textContent="智慧树作业 · "+t.title+" · "+hwCount+" 题";
+  if(hwCount)$("homework-entry").textContent="智慧树作业 · "+hwCount+" 题";
   if(chapterHW) {
     $("work-title").textContent="智慧树作业";
     $("intro").textContent=homeworkIntros[ui.topic];
@@ -207,7 +216,7 @@ function renderHeader() {
   $("socket-entry").hidden=ui.topic!=="net" || !showShortcuts || ui.group==="@socket";
   $("textbook-entry").hidden=ui.topic!=="net" || !showShortcuts || ui.group==="@textbook";
   $("exam-entry").hidden=!showShortcuts || ui.group==="@exam" || conc;
-  $("exam-entry").textContent="两套资料选编 · "+allQuestions.filter(q=>q.examSelected).length+" 题 · 题单与回忆题";
+  $("exam-entry").textContent="资料选编 · "+allQuestions.filter(q=>q.examSelected).length+" 题";
   if(ui.group==="@exam") {
     $("work-title").textContent="题单与回忆题选编";
     $("intro").textContent="从两份提供资料中筛选计基2相关题目。保留原有题库与记录；每题标明原题位置、补充条件和整理方式。手写回忆未给出的小题与模糊内容不作原题录入。";
@@ -223,10 +232,10 @@ function renderHeader() {
   if(ui.group==="@io-samples")$("work-title").textContent="I/O 课堂风格示例";
   if(ui.group==="@classroom")$("work-title").textContent="课堂风格练习";
   if(ui.group==="@code")$("work-title").textContent="代码分析与应用";
-  for(const [entry,flag,group,label] of [["classroom-entry","classroom","@classroom","课堂风格"],["code-entry","codePractice","@code","代码分析与应用"]]) {
+  for(const [entry,flag,group,label] of [["classroom-entry","classroom","@classroom","课堂风格"],["code-entry","codePractice","@code","代码分析"]]) {
     const count=specialPool.filter(q=>q[flag]).length;
     $(entry).hidden=!showShortcuts || !count || ui.group===group || ui.topic==="net" || conc;
-    $(entry).textContent=label+" · "+count+" 题"+(flag==="codePractice"?" · 读解、改错与分步解析":" · 已认可示例与本轮新增题");
+    $(entry).textContent=label+" · "+count+" 题";
   }
   $("group").parentElement.hidden=inRound();
   $("topics").parentElement.hidden=inRound();
@@ -265,6 +274,7 @@ function renderHeader() {
   $("group").replaceChildren(new Option("全部知识点","all"),...groups.map(g=>new Option(g,g)));
   if(hwCount && ui.section==="practice")$("group").add(new Option("智慧树作业 · "+hwCount+" 题","@homework"));
   if(conc){
+    $("group").add(new Option("混合练习 · 5 题","@conc-sprint"));
     $("group").add(new Option("智慧树作业 · 10 题","@conc-homework"));
     $("group").add(new Option("期末总复习 · 5 题","@conc-review"));
   }
@@ -340,8 +350,43 @@ function renderOptions(q,r) {
     const selected=Array.isArray(r.choice)?r.choice.includes(i):r.choice===i, show=r.submitted;
     const right=show && (Array.isArray(q.correct)?q.correct.includes(i):q.correct===i);
     const wrong=show && selected && !right;
-    return '<button class="option '+(right?"right":wrong?"wrong":selected?"chosen":"")+'" data-choice="'+i+'" aria-pressed="'+selected+'" '+(show?"disabled":"")+'><span class="letter">'+String.fromCharCode(65+i)+'</span><span class="option-text">'+safe(v)+'</span>'+(right||wrong?'<span class="option-status">'+(right?(selected||!r.choice?"✓ 正解":"漏选"):"× 误选")+'</span>':"")+'</button>';
-  }).join("")+'</div>';
+    const letter=String.fromCharCode(65+i);
+    const status=right?(selected||r.choice==null?"✓ 正解":"漏选"):wrong?"× 误选":"";
+    return '<div class="option '+(right?"right":wrong?"wrong":selected?"chosen":"")+'">'+
+      '<button type="button" class="letter" data-choice="'+i+'" aria-pressed="'+selected+'" aria-label="'+letter+'．'+safe(v)+'" '+(show?"disabled":"")+'>'+letter+'</button>'+
+      '<span class="option-text">'+safe(v)+'</span>'+
+      (status?'<span class="option-status">'+status+'</span>':"")+
+      '<button type="button" class="copy-option" aria-label="复制选项 '+letter+' 的正文" title="只复制选项正文">复制</button></div>';
+  }).join("")+'</div><span class="sr" id="copy-status" role="status"></span>';
+}
+
+// 只复制原选项文本，不带序号、判题标记或换行缩进以外的界面内容。
+async function copyOption(button,text) {
+  const span=button.parentElement.querySelector(".option-text");
+  let copied=false;
+  try {
+    await navigator.clipboard.writeText(text);
+    copied=true;
+  } catch {
+    // 本地文件、内嵌浏览器可能没有剪贴板权限，保留手动复制的途径。
+    if(!button.isConnected)return;
+    const selection=window.getSelection(),range=document.createRange();
+    range.selectNodeContents(span);
+    selection.removeAllRanges();
+    selection.addRange(range);
+    try { copied=document.execCommand("copy"); } catch {}
+    if(copied)selection.removeAllRanges();
+  }
+  if(!button.isConnected)return;
+  const message=copied?"已复制":"已选中文本，请按 Ctrl+C 或长按复制";
+  $("copy-status").textContent=message;
+  button.textContent=copied?"已复制":"已选中";
+  button.title=message;
+  clearTimeout(button.restoreTimer);
+  button.restoreTimer=setTimeout(()=>{
+    button.textContent="复制";
+    button.title="只复制选项正文";
+  },1800);
 }
 function renderTables(q) {
   const context=document.createElement("section");
@@ -513,16 +558,27 @@ function renderQuestion(list) {
     }
   }
   renderOptionalButton(card,q,list,index);
-  card.querySelectorAll("[data-choice]").forEach(b=>b.onclick=()=>{
-    if(r.submitted)return;
-    const index=Number(b.dataset.choice);
-    if(Array.isArray(q.correct)){
-      const values=new Set(r.choice);
-      if(values.has(index))values.delete(index);else values.add(index);
-      r.choice=values.size?[...values]:null;
-    }else r.choice=index;
-    saveAnswer();renderQuestion(list);
-    card.querySelector('[data-choice="'+index+'"]').focus({preventScroll:true});
+  card.querySelectorAll("[data-choice]").forEach(b=>{
+    const index=Number(b.dataset.choice),row=b.closest(".option");
+    const copy=row.querySelector(".copy-option");
+    copy.onclick=()=>copyOption(copy,q.choices[index]);
+    // 正文用普通文本元素，交卷锁定按钮后也能选词。拖选后抑制本次 click。
+    row.onclick=e=>{
+      if(r.submitted || e.target.closest("button"))return;
+      const sel=window.getSelection();
+      if(sel && !sel.isCollapsed && sel.containsNode(row,true))return;
+      b.click();
+    };
+    b.onclick=()=>{
+      if(r.submitted)return;
+      if(Array.isArray(q.correct)){
+        const values=new Set(r.choice);
+        if(values.has(index))values.delete(index);else values.add(index);
+        r.choice=values.size?[...values]:null;
+      }else r.choice=index;
+      saveAnswer();renderQuestion(list);
+      card.querySelector('[data-choice="'+index+'"]').focus({preventScroll:true});
+    };
   });
   if(q.type!=="choice") q.fields.forEach((_,i)=>{const field=$("field-"+i);field.oninput=()=>{(r.values ||= [])[i]=field.value;saveAnswer();};});
   card.querySelectorAll("[data-review]").forEach(b=>b.onclick=()=>{(r.reviews ||= {})[b.dataset.review]=b.dataset.mark==="yes";updateOutcome(q,r);saveAnswer();render();});
@@ -540,6 +596,7 @@ function renderQuestion(list) {
     });
     $("submit").after(reveal);
   }
+  if(q.id.startsWith("conc-") || q.id==="exam-b-3a" || q.id==="exam-b-3b")concLab.attach(q,card,r.submitted);
   if($("remove")) $("remove").onclick=()=>{r.wrongBook=false;save();if(ui.section==="errors"){if(!pool().some(x=>x.group===ui.group))ui.group="all";restore();}else render();};
   if(q.lesson || q.id.startsWith("conc-"))renderNotebook(q,card);
   if(r.submitted && correctionIds.has(q.id))renderCorrection(q,r,card);
@@ -733,9 +790,9 @@ function applyDeepLink() {
     showCollection("@ecf-extra","ecf");
   } else if(deepLink==="#exam-papers") {
     showCollection("@exam","*");
-  } else if(["#conc-homework","#conc-review","#conc","#lock-order","#echo-fork"].includes(deepLink)) {
+  } else if(["#conc-homework","#conc-review","#conc-sprint","#conc",...labPanels.map(id=>"#"+id)].includes(deepLink)) {
     showCollection(deepLink.startsWith("#conc-")?"@"+deepLink.slice(1):"all","conc");
-    for(const id of ["lock-order","echo-fork"]){
+    for(const id of labPanels){
       $(id).open=deepLink==="#"+id;
       if($(id).open)$(id).scrollIntoView({block:"start"});
     }
