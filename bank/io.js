@@ -53,10 +53,11 @@ registerTopic({
     },
     {
       "id": "io-02",
-      "tip": "从当前目录开始逐段走路径；遇到 .. 划掉末级目录，遇到 . 保持位置，最后补上文件名。",
+      "tip": "同一条 ../home/droh/hello.c 从 /usr 出发能找到目标，从 /usr/include/sys 出发却会去 /usr/include/home 下找。写相对路径前，先圈出起点。",
       "type": "fill",
       "group": "文件与路径",
-      "prompt": "工作目录为 /home/rev/io，路径中没有符号链接。程序打开 ../data/./q.txt 时，目标的规范化绝对路径是什么？",
+      "code": "int fd = open(\"../data/./q.txt\", O_RDONLY);",
+      "prompt": "终端执行 pwd 得到 /home/rev/io。进程在此目录调用下面的 open，路径中没有符号链接。写出去掉 . 和 .. 后的绝对路径。",
       "fields": [
         {
           "label": "绝对路径",
@@ -66,11 +67,11 @@ registerTopic({
           "mode": "text"
         }
       ],
-      "explanation": "① 起点为 /home/rev/io，题目给的是相对路径 ../data/./q.txt，因此先拼到这个起点。\n② 首段 .. 从 io 返回 /home/rev。\n③ data 进入 /home/rev/data，随后 . 保持在这个目录。\n④ q.txt 是最终文件名，得到 /home/rev/data/q.txt。这个结果描述目标路径，题目并没有提供文件是否存在或访问权限的信息。",
+      "explanation": "① 起点为 /home/rev/io，题目给的是相对路径 ../data/./q.txt，因此先拼到这个起点。\n② 首段 .. 从 io 返回 /home/rev。\n③ data 进入 /home/rev/data，随后 . 保持在这个目录。\n④ q.txt 是最终文件名，得到 /home/rev/data/q.txt。这个结果描述目标路径，题目并没有提供文件是否存在或访问权限的信息。\n⑤ 换个起点验证。站在 /usr/include/sys，走 .. 到 include，再走 .. 到 usr，接上 bin/vim 就得到 ../../bin/vim。要去 /home/droh/hello.c 则要先回到根目录，共走三个 ..。",
       "source": "小肥鱼的ppt/08. 用户空间IO(3).pdf，PDF 第 7、9 页",
       "lesson": {
         "concept": "相对路径逐段解析",
-        "basics": "绝对路径从根目录 / 出发，相对路径从当前工作目录出发。路径中的 . 表示当前目录，.. 表示上级目录。本题排除了符号链接，因而可以直接按目录层级简化。",
+        "basics": "pwd 显示当前工作目录（cwd），cd 可以改变它。以 / 开头的路径从根目录出发，其余路径在本题中从进程的 cwd 出发。每遇到一个 .. 就回到父目录，遇到 . 就停在原地。根目录的 .. 仍然是 /。",
         "review": [
           {
             "file": "小肥鱼的ppt/08. 用户空间IO(3).pdf",
@@ -92,7 +93,7 @@ registerTopic({
       "tip": "把「名字怎样指向文件」「谁解释文件中的字节」「目录是否为空」拆开检查，避免把目录项当成数据副本。",
       "type": "choice",
       "group": "文件与路径",
-      "prompt": "下列关于文件类型与目录的说法，哪一项成立？",
+      "prompt": "在 /home/whale 下执行 ls -a，看到 .、.. 和普通文件 rice.txt。按 Unix 的目录模型，下列说法正确的是哪一项？",
       "choices": [
         "文本文件和二进制文件必须由内核使用两套 read 接口",
         "目录中每个名字都保存目标文件的完整内容",
@@ -100,11 +101,11 @@ registerTopic({
         "目录建立文件名与文件之间的联系，普通文件本身可以含任意字节"
       ],
       "correct": 3,
-      "explanation": "① 先判断文件的内容层。普通文件可保存任意字节，文本与二进制的解释由应用完成，内核不需要两套 read 接口。\n② 再判断名字层。目录项帮助按名字找到文件，不会为每个名字复制整个文件内容。\n③ 最后判断操作限制。rmdir 用于删除空目录，仍有普通文件的目录不满足这个条件。\n④ D 同时准确描述了目录的命名作用和普通文件的字节内容，因此选择 D。",
+      "explanation": "① 先判断文件的内容层。普通文件可保存任意字节，文本与二进制的解释由应用完成，内核不需要两套 read 接口。\n② 再判断名字层。目录项帮助按名字找到文件，不会为每个名字复制整个文件内容。\n③ 最后判断操作限制。rmdir 用于删除空目录，仍有普通文件的目录不满足这个条件。\n④ D 同时准确描述了目录的命名作用和普通文件的字节内容，因此选择 D。\n⑤ 在 /home/whale 里，. 指向 whale 自身，.. 指向 /home。rice.txt 的目录项记录了去哪里找白饭清单。只剩 . 和 .. 时，目录才算空。",
       "source": "小肥鱼的ppt/08. 用户空间IO(3).pdf，PDF 第 6、7 页",
       "lesson": {
         "concept": "文件内容、文件名与目录操作",
-        "basics": "普通文件保存字节，应用按约定将其解释成文本、图像或其他格式。目录保存文件名与文件之间的联系。删除空目录、列出目录和改变工作目录分别对应不同操作。",
+        "basics": "按课件的链接数组模型，目录由一组目录项组成。以常见 Unix 文件系统为例，每项把名字映射到 inode 编号。内核再据此找到文件元数据和数据的位置。名字和内容分开保存，多个名字可以指向同一个文件。",
         "review": [
           {
             "file": "小肥鱼的ppt/08. 用户空间IO(3).pdf",
@@ -129,10 +130,10 @@ registerTopic({
     },
     {
       "id": "io-04",
-      "tip": "在 0、1、2 三个编号旁分别写下数据流的去向。重定向时对照哪些编号的目标改变了。",
+      "tip": "终端、文件或管道都可以连接到标准输入或输出。先看 shell 做了什么重定向，再说字节来自哪里、写到哪里。",
       "type": "fill",
       "group": "文件与路径",
-      "prompt": "新进程沿用惯例的三个标准描述符。按标准输入、标准输出、标准错误的顺序填写其编号。",
+      "prompt": "用 ./cpfile < in.txt > out.txt 运行按行复制程序，标准错误仍留在终端。依次写出程序使用的标准输入、标准输出和标准错误的文件描述符编号。",
       "fields": [
         {
           "label": "标准输入",
@@ -156,7 +157,7 @@ registerTopic({
           "mode": "number"
         }
       ],
-      "explanation": "① 按惯例，STDIN_FILENO 为 0、STDOUT_FILENO 为 1、STDERR_FILENO 为 2，依次填 0、1、2。\n② 终端只是常见初始目标。执行输入输出重定向后，同样的编号可改为引用普通文件或其他 I/O 对象。\n③ 程序仍可使用 read(0,...) 或 write(1,...)；目标的改变来自描述符表的引用关系，而不是编号的重新命名。",
+      "explanation": "① 按惯例，STDIN_FILENO 为 0、STDOUT_FILENO 为 1、STDERR_FILENO 为 2，依次填 0、1、2。\n② 终端只是常见初始目标。执行输入输出重定向后，同样的编号可改为引用普通文件或其他 I/O 对象。\n③ 程序仍可使用 read(0,...) 或 write(1,...)；目标的改变来自描述符表的引用关系，而不是编号的重新命名。\n④ 在 cpfile 中，rio_readinitb(&rio, STDIN_FILENO) 只把 0 号描述符与缓冲状态关联起来。rio_readlineb 把字节交给 buf，rio_writen(STDOUT_FILENO, buf, n) 把实际读到的 n 个字节写入 out.txt。换成 Echo 服务，读和写可以共用同一个全双工 connfd。",
       "source": "小肥鱼的ppt/08. 用户空间IO(3).pdf，PDF 第 10、37 页",
       "lesson": {
         "concept": "标准描述符与标准流",
@@ -299,10 +300,10 @@ registerTopic({
     },
     {
       "id": "io-09",
-      "tip": "在连接的生命周期上标记 rio_t 的初始化位置。读下一行时先问上次预取的字节存在哪儿。",
+      "tip": "读到的换行符 \\n 计入返回值，函数额外补的字符串结束符 \\0 不计入。写回用 rio_writen(fd, buf, n)，只发这 n 个字节。",
       "type": "choice",
       "group": "RIO 与接口选型",
-      "prompt": "客户端以换行分隔命令，服务端想跨多次调用复用输入缓冲区。在 CSAPP 的 RIO 接口中，哪一组最合适？",
+      "prompt": "TCP 客户端连续发送 Hello\\n 和 OK\\n 两条命令，每行都能装进 buf[8]。服务端希望按行读取，并保留提前读到的下一行数据。哪组 CSAPP RIO 调用最合适？",
       "choices": [
         "重复调用 rio_readinitb，随后每次只读一个字节",
         "rio_readinitb 初始化一次，再反复调用 rio_readlineb",
@@ -310,7 +311,7 @@ registerTopic({
         "直接调用一次 read 获取所有命令"
       ],
       "correct": 1,
-      "explanation": "① 连接以换行定界，选用按行读取的 rio_readlineb。\n② 对同一个连接先用 rio_readinitb 初始化一次 rio_t，再在循环中反复调用 rio_readlineb，因此选择 B。\n③ 如果底层一次 read 收到了两行数据，第一次调用只交出第一行，其余字节仍留在 rio_t。第二次调用应从这里继续消费。\n④ 若每行都重新初始化，尚未消费的状态可能被重置；裸 read 的一次返回又可能只有半行或多行，不能代替完整的按行逻辑。",
+      "explanation": "① 连接以换行定界，选用按行读取的 rio_readlineb。\n② 对同一个连接先用 rio_readinitb 初始化一次 rio_t，再在循环中反复调用 rio_readlineb，因此选择 B。\n③ 如果底层一次 read 收到了两行数据，第一次调用只交出第一行，其余字节仍留在 rio_t。第二次调用应从这里继续消费。\n④ 若每行都重新初始化，尚未消费的状态可能被重置；裸 read 的一次返回又可能只有半行或多行，不能代替完整的按行逻辑。\n⑤ 第一行交付 H、e、l、l、o、\\n 共 6 字节。buf[6] 再补一个 \\0，返回 n = 6。第二行 OK\\n 返回 3。一行太长时，buf[8] 一次至多接收 7 个输入字节，余下部分留给后续调用。",
       "source": "小肥鱼的ppt/08. 用户空间IO(3).pdf，PDF 第 20、23、24 页",
       "lesson": {
         "concept": "按行读取与 rio_t 的生命周期",
@@ -370,10 +371,11 @@ registerTopic({
     },
     {
       "id": "io-11",
-      "tip": "画出内核接收队列和 rio_t 缓冲区两层。先定位预取的正文字节，再检查新接口会从哪一层取数据。",
+      "tip": "协议头按行读取，正文按长度读取。用同一个 rio_t 接着调用 rio_readnb，保住已预取的正文。若没有新数据且对端未关闭写端，裸 read 还可能阻塞。",
       "type": "choice",
       "group": "RIO 与接口选型",
-      "prompt": "一个连接由 rio_readlineb 读完协议头，后面的正文仍在这个连接上。立刻改用裸 read 读正文有什么风险？",
+      "code": "rio_readinitb(&rio, connfd);\nrio_readlineb(&rio, line, sizeof line);\nssize_t n = read(connfd, body, sizeof body);",
+      "prompt": "假设一次底层 read 取到了完整的协议头和部分正文。rio_readlineb 已交付一行协议头，程序随即改用下面的 read 读取正文。这样做有什么风险？",
       "choices": [
         "第二次调用一定抛出权限错误",
         "read 会把刚刚的协议头再返回一次",
@@ -385,7 +387,7 @@ registerTopic({
       "source": "小肥鱼的ppt/08. 用户空间IO(3).pdf，PDF 第 21、22 页",
       "lesson": {
         "concept": "两层缓冲之间的数据归属",
-        "basics": "底层 read 从内核取出数据后，数据可能先进入 rio_t 的用户态缓冲。应用消费了一行，未必已经消费完这次底层读取所得的全部字节；后续读取应继续使用保存它们的同一个 rio_t。",
+        "basics": "鲸鲸一次打回 8 口白饭，只吃了 3 口，碗里还剩 5 口。一次底层 read 就像一次打饭，rio_buf 是碗，rio_bufptr 指向下一口，rio_cnt 是碗里剩的口数。直接 read 会绕开碗里的存货。",
         "review": [
           {
             "file": "小肥鱼的ppt/08. 用户空间IO(3).pdf",

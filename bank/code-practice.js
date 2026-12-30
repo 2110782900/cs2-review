@@ -104,11 +104,11 @@
     },
     {
       id:"code-io-06",type:"long",group:"RIO 与接口选型",codePractice:true,classroom:true,
-      prompt:"文件内容为 ABCDEFGH。第一次 rio_readnb 在内部一次预读了全部 8 字节，只向用户交付 2 字节。随后执行原始 read。期间没有其他操作，且该文件的内核位置已到 EOF。分析下面混用接口的问题。",
+      prompt:"普通文件的内容恰为 ABCDEFGH，初始偏移为 0。第一次 rio_readnb 在内部一次预读了全部 8 字节，只向用户交付 2 字节。随后执行原始 read。期间没有其他操作，且该文件的内核位置已到 EOF。分析下面混用接口的问题。",
       code:'rio_readinitb(&rio, fd);\nrio_readnb(&rio, buf, 2);\nssize_t n = read(fd, &c, 1);',
       fields:[f("（1）原始 read 的返回值 n 是多少？",0),self("（2）CDEFGH 去了哪里？为什么 read 没有读到 C？","剩余六字节在 rio 的用户态缓冲区中。底层预读已将内核文件位置推进到 EOF，原始 read 绕过 rio 缓冲区，因此从 EOF 读而返回 0。"),self("（3）要继续取得字符 C，最后一行应怎样修改？","继续使用同一个 rio_t 对象，例如 ssize_t n=rio_readnb(&rio,&c,1)，这样先从其缓冲区取出 C；不能重新初始化 rio 来丢弃已有缓冲状态。")],
-      explanation:"（1）0。题目已给定内核位置到达 EOF，原始 read 看的是这个位置，不会自动查看 rio 的缓冲区。\n（2）第一次调用向用户交付 AB，但底层预读把 ABCDEFGH 都取进了 rio 缓冲区。CDEFGH 仍在缓冲中，尚未交付给用户。\n（3）改用同一个 rio 对象的 rio_readnb 继续读取，它会优先消耗未读缓冲字节，返回 1 并给出 C。\n不能据此得出“任意两种 RIO 函数都不能混用”。课件允许同一个 rio_t 上的 rio_readlineb 与 rio_readnb 交错；问题在于绕过已有预读状态。",
-      tip:"同时画两条进度：内核读到了哪里，用户已经拿到了哪里。有缓冲时这两条进度可能不同。",
+      explanation:"（1）0。题目已给定内核位置到达 EOF，原始 read 看的是这个位置，不会自动查看 rio 的缓冲区。\n（2）第一次调用向用户交付 AB，但底层预读把 ABCDEFGH 都取进了 rio 缓冲区。CDEFGH 仍在缓冲中，尚未交付给用户。\n（3）改用同一个 rio 对象的 rio_readnb 继续读取，它会优先消耗未读缓冲字节，返回 1 并给出 C。\n换个文件再试。若文件是 ABCDEFGHIJKLMNO，底层同样只预读 8 字节，先交出 ABC，再交出 DEFG，就剩 H。此时 rio_cnt = 1，rio_bufptr = rio_buf + 7，内核偏移为 8。继续用 RIO 得 H，改用裸 read 则得到 I。这里裸 read 能取到 I，是因为偏移 8 处还有数据。\n不能据此得出“任意两种 RIO 函数都不能混用”。课件允许同一个 rio_t 上的 rio_readlineb 与 rio_readnb 交错；问题在于绕过已有预读状态。",
+      tip:"鲸鲸打回 8 口饭，吃了 AB 两口，碗里还剩 CDEFGH。fd 是描述符表的索引，偏移量 8 记在打开文件表里。",
       source:"08《用户空间IO(3)》PDF 第 21–23 页接口混用规则与预读图示改编；预读量明确由题设给定。",
       lesson:lesson("预读使内核位置领先于用户消费位置","有缓冲接口可能提前从内核读取较多字节，再分批交付。原始 read 与无缓冲接口不会自动消耗另一个用户缓冲区里的剩余数据。",[r(io,21,"有缓冲的输入（2）","看可交错使用的两种接口，以及不要混入 rio_readn 的提示。"),r(io,22,"有缓冲输入输出的实现","在图中找到 rio_bufptr、rio_cnt 与 Current File Position。")], 'ssize_t n = rio_readnb(&rio, &c, 1); /* 继续消费同一缓冲区 */')
     }

@@ -138,6 +138,12 @@ $("classroom-entry").onclick=()=>showCollection("@classroom");
 $("code-entry").onclick=()=>showCollection("@code");
 $("socket-entry").onclick=()=>showCollection("@socket","net");
 $("homework-entry").onclick=()=>showCollection(ui.topic==="net"?"@network-homework":"@homework");
+const ioExamples={"io-02":"path","io-03":"path","io-04":"line","io-09":"line","io-sample-04":"line","io-11":"rice","code-io-06":"rice"};
+for(const [id,mode] of [["io-path","path"],["io-rio","rice"]]){
+  const panel=ioLab.panel(mode);
+  panel.id=id;
+  $("io-tools").append(panel);
+}
 const labPanels=["pv-buffer","select-fds","lock-order","echo-fork"];
 $("pv-buffer").append(concLab.buffer());
 $("select-fds").append(concLab.events());
@@ -212,6 +218,8 @@ function renderHeader() {
     $("work-title").textContent="智慧树作业";
     $("intro").textContent="按原题顺序练习 10 道单选。第 1 题为提纲标星的 CGI 选做题，不计入常规进度。只复习基础可以从第 2 题开始。";
   }
+  $("io-tools").hidden=ui.topic!=="io" || !showShortcuts;
+  if($("io-tools").hidden)for(const panel of $("io-tools").children)panel.open=false;
   $("io-samples").hidden=ui.topic!=="io" || !showShortcuts || ui.group==="@io-samples";
   $("socket-entry").hidden=ui.topic!=="net" || !showShortcuts || ui.group==="@socket";
   $("textbook-entry").hidden=ui.topic!=="net" || !showShortcuts || ui.group==="@textbook";
@@ -557,6 +565,11 @@ function renderQuestion(list) {
       const walk=renderWalkthrough(feedback,q.lesson.trace);
       feedback.querySelector(".review-guide")?.before(walk);
     }
+    if(ioExamples[q.id]){
+      const panel=ioLab.panel(ioExamples[q.id]);
+      panel.querySelector("summary").prepend("动手试试 · ");
+      feedback.querySelector(".review-guide").before(panel);
+    }
     if(echoQuestions.has(q.id)) {
       const panel=document.createElement("details");
       panel.className="echo-panel";
@@ -834,6 +847,10 @@ function applyDeepLink() {
   } else if(["#classroom","#code-practice","#dup2-detail"].includes(deepLink)) {
     showCollection(deepLink==="#classroom"?"@classroom":"@code",deepLink==="#dup2-detail"?"io":"*");
     if(deepLink==="#dup2-detail")navigate("code-io-02");
+  } else if(["#io-path","#io-rio"].includes(deepLink)) {
+    showCollection("all","io");
+    for(const panel of $("io-tools").children)panel.open=panel.id===deepLink.slice(1);
+    $(deepLink.slice(1)).scrollIntoView({block:"start"});
   } else if(deepLink==="#rio-readn") {
     ui.section="practice";ui.topic="io";ui.type="long";ui.group=isOptional(byId.get("io-sample-03"))?"@io-samples":"all";
     pickingRound=false;db.position[posKey()]="io-sample-03";restore();
