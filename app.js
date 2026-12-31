@@ -139,7 +139,16 @@ $("code-entry").onclick=()=>showCollection("@code");
 $("socket-entry").onclick=()=>showCollection("@socket","net");
 $("homework-entry").onclick=()=>showCollection(ui.topic==="net"?"@network-homework":"@homework");
 const ioExamples={"io-02":"path","io-03":"path","io-04":"line","io-09":"line","io-sample-04":"line","io-11":"rice","code-io-06":"rice"};
-for(const [id,mode] of [["io-path","path"],["io-rio","rice"]]){
+Object.assign(ioExamples,{
+  "io-sample-02":"fork","io-12":"choose","io-13":"share","io-sample-05":"fork","io-16":"share",
+  "io-sample-06":"redirect","io-19":"order","io-20":"redirect","io-sample-07":"printf","io-22":"choose",
+  "io-23":"choose","io-sample-08":"printf","style-io-02":"share","style-io-03":"redirect",
+  "style-io-04":"share","code-io-01":"reverse","code-io-02":"redirect","code-io-03":"redirect",
+  "code-io-04":"choose","code-io-05":"choose","exam-b-5":"redirect","io-zhs-02":"printf",
+  "io-zhs-05":"share","io-zhs-06":"printf","io-zhs-07":"choose","io-zhs-08":"redirect"
+});
+const ioPanels={"io-path":"path","io-rio":"rice","io-share":"share","io-redirect":"redirect"};
+for(const [id,mode] of Object.entries(ioPanels)){
   const panel=ioLab.panel(mode);
   panel.id=id;
   $("io-tools").append(panel);
@@ -847,7 +856,7 @@ function applyDeepLink() {
   } else if(["#classroom","#code-practice","#dup2-detail"].includes(deepLink)) {
     showCollection(deepLink==="#classroom"?"@classroom":"@code",deepLink==="#dup2-detail"?"io":"*");
     if(deepLink==="#dup2-detail")navigate("code-io-02");
-  } else if(["#io-path","#io-rio"].includes(deepLink)) {
+  } else if(Object.hasOwn(ioPanels,deepLink.slice(1))) {
     showCollection("all","io");
     for(const panel of $("io-tools").children)panel.open=panel.id===deepLink.slice(1);
     $(deepLink.slice(1)).scrollIntoView({block:"start"});

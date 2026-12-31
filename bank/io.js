@@ -412,10 +412,11 @@ registerTopic({
     },
     {
       "id": "io-12",
-      "tip": "在纸上写一个第二字节为零的 32 字节记录，试算 strlen 的结果。随后核对两端传给 RIO 的长度。",
+      "tip": "先圈出题目的两个条件。记录按长度交付，接收端没有预取。如果把前提换成刚读完一行协议头，就应继续用原来的 rio_t。",
       "type": "long",
       "group": "RIO 与接口选型",
-      "prompt": "设计一个客户端：终端输入一行文件名，经网络发送一个含零字节的固定 32 字节记录（发送缓冲中已经备齐这 32 字节）。服务端使用阻塞套接字且约定读满记录或报告提前 EOF。",
+      "code": "/* 客户端 */\nssize_t sent = ①(connfd, buf, 32);\n/* 服务端 */\nssize_t got = ②(connfd, buf, 32);",
+      "prompt": "客户端已将 32 字节记录装入 buf，开头是 0x41、0x00、0x42。双方使用阻塞 TCP 套接字，接收方尚未预读，要求使用无缓冲 RIO。一次底层读写可能只完成一部分。按协议补全两个函数名并分析长度错误。",
       "fields": [
         {
           "label": "客户端将 32 字节完整写往套接字的 RIO 函数",
@@ -443,7 +444,7 @@ registerTopic({
       "source": "小肥鱼的ppt/08. 用户空间IO(3).pdf，PDF 第 18、19、49 页",
       "lesson": {
         "concept": "精确计数 RIO 与二进制记录长度",
-        "basics": "rio_readn 与 rio_writen 按显式字节数循环处理短计数。rio_readn 读满或在 EOF 提前结束，也可能报告错误；rio_writen 成功时写完请求量，错误则返回 −1。二进制载荷可以包含值为零的字节。",
+        "basics": "先看分隔方式，再看是否有预取。按行取数据可用 rio_readlineb。按长度取数据时，若已有 rio_t 预取，继续用 rio_readnb。若从 fd 开始且要求无缓冲 RIO，用 rio_readn。完整写出指定字节用 rio_writen。这里的无缓冲指没有跨调用保留的 RIO 预读区，内核仍可有缓存。",
         "review": [
           {
             "file": "小肥鱼的ppt/08. 用户空间IO(3).pdf",
@@ -471,7 +472,8 @@ registerTopic({
       "tip": "统计题中独立 open 的次数，为每次 open 单独画一个游标。路径相同不能证明共用游标。",
       "type": "choice",
       "group": "共享偏移与元数据",
-      "prompt": "进程连续两次 open 同一路径，各自以只读方式成功打开。从第一个 fd 读一字节后，第二个 fd 的偏移是多少？假设两次打开时偏移均为 0。",
+      "code": "int a = open(\"data\", O_RDONLY);\nint b = open(\"data\", O_RDONLY);\nread(a, &ch, 1);",
+      "prompt": "普通文件 data 的内容为 HelloWorld。两次 open 均成功，初始偏移均为 0。以下 read 成功读到一个字节后，b 对应的当前文件位置是多少？",
       "choices": [
         "1",
         "等于文件总长度",
@@ -479,7 +481,7 @@ registerTopic({
         "取决于 fd 的数值大小"
       ],
       "correct": 2,
-      "explanation": "① 画出 fd1→打开项 A→文件，fd2→打开项 B→同一个文件。题目明确 A、B 的初始偏移都是 0。\n② 从 fd1 读走一字节只推进打开项 A 的偏移到 1。\n③ fd2 指向的打开项 B 未执行读取或定位，偏移仍是 0，选择 C。\n④ 判断共享游标时要数打开文件表项，不能只数文件路径。dup 或 fork 继承已有引用时，才需要按共同游标重新分析。",
+      "explanation": "① 画出 a→打开项 A→文件，b→打开项 B→同一个文件。题目明确 A、B 的初始偏移都是 0。\n② 从 a 读走一字节只推进打开项 A 的偏移到 1。\n③ b 指向的打开项 B 未执行读取或定位，偏移仍是 0，选择 C。\n④ 判断共享游标时要数打开文件表项，不能只数文件路径。dup 或 fork 继承已有引用时，才需要按共同游标重新分析。\n⑤ 若把第二行改为 int b = dup(a)，两条箭头在打开文件表汇合。读完 H 后，b 的位置也为 1，接着读到 e。",
       "source": "小肥鱼的ppt/08. 用户空间IO(3).pdf，PDF 第 29、31 页；CSAPP 第3版习题 10.2（独立 open） 思路改编",
       "lesson": {
         "concept": "独立 open 与独立文件位置",
@@ -573,10 +575,11 @@ registerTopic({
     },
     {
       "id": "io-16",
-      "tip": "为独立 open 各画一个偏移格，dup 只给已有格添一条箭头。每次 read 或 lseek 后立即更新对应格。",
+      "tip": "先画 a、c → A，b → B，再写两列偏移。lseek 改动 A 的位置，不会把 b 也移到 5。",
       "type": "long",
       "group": "共享偏移与元数据",
-      "prompt": "普通文件内容 0123456789。a 和 b 来自两次独立 open，c=dup(a)。依次做 read(a, ..., 2)、lseek(c, 5, SEEK_SET)、read(b, ..., 1)、read(a, ..., 1)。两次 open 的初始偏移均为 0，各次 read 均读满所请求字节，所有调用成功，期间没有其他读写或定位。",
+      "code": "int a = open(\"data\", O_RDONLY);\nint b = open(\"data\", O_RDONLY);\nint c = dup(a);\nread(a, buf, 2);\nlseek(c, 5, SEEK_SET);\nread(b, &x, 1);\nread(a, &y, 1);",
+      "prompt": "普通文件 data 的内容是 0123456789。按代码顺序执行，两次 open 初始偏移都为 0，各次读都读满。跟踪 a、b、c 对应的打开项，填写结果。",
       "fields": [
         {
           "label": "通过 b 读到的字符",
@@ -691,7 +694,8 @@ registerTopic({
       "tip": "把重定向分两步画：每做一步就更新一次 1、2 的箭头。复制描述符时使用该时刻的目标。",
       "type": "choice",
       "group": "描述符与重定向",
-      "prompt": "程序开始时 stdout 和 stderr 都指向终端。shell 按从左到右的顺序执行 cmd > out 2>&1，所有重定向操作成功，最终的结果是什么？",
+      "code": "cmd > out 2>&1",
+      "prompt": "shell 从左到右执行下面的重定向。初始标准输出和标准错误都连到终端。所有调用成功。执行 cmd 时，下列哪一项准确描述 fd 1 和 fd 2？",
       "choices": [
         "只有 stderr 写入 out",
         "仅 stdout 写入 out",
@@ -699,7 +703,7 @@ registerTopic({
         "stdout 和 stderr 都引用重定向后 stdout 的打开文件表项"
       ],
       "correct": 3,
-      "explanation": "① 初始 fd1→终端，fd2→终端。\n② 先执行 > out，使 fd1 指向为 out 打开的文件表项。\n③ 再执行 2>&1，将此刻 fd1 的引用复制给 fd2；最终 fd1、fd2 都指向同一个打开文件表项，选择 D。\n④ 这里只有一次为 out 建立打开状态的操作，复制 fd 不会再次独立 open。两份引用因而共享该打开状态。若反向分析其他命令，务必按其实际书写顺序重画箭头。",
+      "explanation": "① 初始 fd1→终端，fd2→终端。\n② 先执行 > out，使 fd1 指向为 out 打开的文件表项。\n③ 再执行 2>&1，将此刻 fd1 的引用复制给 fd2；最终 fd1、fd2 都指向同一个打开文件表项，选择 D。\n④ 这里只有一次为 out 建立打开状态的操作，复制 fd 不会再次独立 open。两份引用因而共享该打开状态。若反向分析其他命令，务必按其实际书写顺序重画箭头。\n换序验证。执行 cmd 2>&1 > out 时，先让 2 引用当时的终端，再单独把 1 改接文件。此时向 1 写 O、向 2 写 E，文件只收到 O，终端显示 E。",
       "source": "小肥鱼的ppt/08. 用户空间IO(3).pdf，PDF 第 32、34 页；24251 回忆卷 P2",
       "lesson": {
         "concept": "重定向的从左到右求值",
@@ -728,10 +732,11 @@ registerTopic({
     },
     {
       "id": "io-20",
-      "tip": "检查重定向发生在哪个进程、在 exec 的哪一侧。关闭额外描述符前，再确认编号 1 已接到目标文件。",
+      "tip": "dup2(oldfd, newfd) 改的是第二个参数对应的表项。若 open 恰好返回 1，dup2(1, 1) 不改变它，此时不能再 close(1)。",
       "type": "long",
       "group": "描述符与重定向",
-      "prompt": "给 shell 实现 report > result.txt。父 shell 要继续向终端显示提示符。子进程中用 open 得到 fd=6，题设要求覆盖旧内容，所有调用成功。",
+      "code": "/* 已进入相应分支，省略错误处理 */\nint fd = open(\"result.txt\", O_WRONLY | O_CREAT | ①, 0666);\ndup2(②, ③);\n/* 在此处理多余描述符 */\nexeclp(\"report\", \"report\", (char *)NULL);",
+      "prompt": "shell 执行 report > result.txt。父进程仍需向终端显示提示符。补全子进程中的调用，并解释重定向时机和关闭次序。设 open 返回 6，要求清空旧文件，所有调用成功。",
       "fields": [
         {
           "label": "open 已含 O_WRONLY | O_CREAT，另一个必要标志",
@@ -762,7 +767,7 @@ registerTopic({
           "mode": "self"
         }
       ],
-      "explanation": "① 题目要求覆盖旧内容，打开标志使用 O_WRONLY | O_CREAT | O_TRUNC。O_CREAT 允许文件不存在时创建，O_TRUNC 处理已有文件的旧内容。\n② 所有重定向工作放在 fork 后的子进程、exec 之前。open 已返回 6，调用 dup2(6,1)，让子进程的 fd1 引用目标文件。\n③ dup2 成功后 fd1 自己持有引用，再 close(6) 释放多余引用；这不会破坏 fd1。\n④ 随后 exec 执行 report，程序正常写标准输出即可进入 result.txt。父 shell 没有改动自己的 fd1，所以仍能在终端显示提示符。",
+      "explanation": "① 题目要求覆盖旧内容，打开标志使用 O_WRONLY | O_CREAT | O_TRUNC。O_CREAT 允许文件不存在时创建，O_TRUNC 处理已有文件的旧内容。\n② 所有重定向工作放在 fork 后的子进程、exec 之前。open 已返回 6，调用 dup2(6,1)，让子进程的 fd1 引用目标文件。\n③ dup2 成功后 fd1 自己持有引用，再 close(6) 释放多余引用；这不会破坏 fd1。\n④ 随后 exec 执行 report，程序正常写标准输出即可进入 result.txt。父 shell 没有改动自己的 fd1，所以仍能在终端显示提示符。\n⑤ 按本题假设，目标打开项的引用数依次为 1（fd 6）、2（fd 6 和 1）、1（只剩 fd 1）。若写成 dup2(1, 6)，会让 6 转向终端。文件虽已被截断，report 的标准输出仍到终端。",
       "source": "小肥鱼的ppt/08. 用户空间IO(3).pdf，PDF 第 33、34、10 页；24251 回忆卷 P2；CSAPP 第3版习题 10.9（shell 中的重定向） 思路改编",
       "lesson": {
         "concept": "shell 子进程中完成输出重定向",
@@ -807,10 +812,11 @@ registerTopic({
     },
     {
       "id": "io-22",
-      "tip": "在返回值后先写上「个完整元素」，再乘元素大小换算字节。不要把请求的元素数当成成功的元素数。",
+      "tip": "fwrite 按完整元素数报告结果，write 按字节数报告结果。FILE 缓冲可能合并多次输出，单看返回值推不出系统调用次数。",
       "type": "fill",
       "group": "标准 I/O 与缓冲",
-      "prompt": "一次调用 fwrite(buf, 4, 6, fp) 返回 5。按 fwrite 的返回值单位计算已完整写出的元素数和这些完整元素的总字节数。",
+      "code": "size_t n = fwrite(buf, 4, 6, fp);",
+      "prompt": "标准 I/O 流 fp 已打开。下列 fwrite 返回 5。求成功写出的完整元素数和它们对应的字节数。只统计完整元素，不推断底层 write 的调用次数。",
       "fields": [
         {
           "label": "成功写出的完整元素数",
@@ -850,10 +856,10 @@ registerTopic({
     },
     {
       "id": "io-23",
-      "tip": "假设信号恰好打断了 stdout 缓冲区的更新，逐项检查候选函数是否有异步信号安全保证。",
+      "tip": "碰到信号处理程序，先检查接口是否异步信号安全。即使把 stdout 设为无缓冲，printf 也不会自动变得安全。",
       "type": "choice",
       "group": "标准 I/O 与缓冲",
-      "prompt": "信号处理程序要输出一个固定的单字节标记。假定描述符有效，允许短暂阻塞。在以下接口中应优先选哪一个？",
+      "prompt": "主流程正在用 printf 输出日志，此时信号到达。处理程序只需向有效的 fd 1 写一个预先备好的字节，允许短暂阻塞。考虑异步信号安全性，优先用哪个接口？",
       "choices": [
         "printf",
         "fprintf",

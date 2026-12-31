@@ -179,17 +179,22 @@ const ioLab = (()=>{
   }
   function panel(mode){
     const el=document.createElement("details"),summary=document.createElement("summary"),box=document.createElement("div");
-    const dir=mode==="path";
     el.className="echo-panel io-panel";box.className="io-lab";
-    summary.textContent=dir?"目录树与相对路径":"RIO 缓冲区与按行读取";
     el.append(summary,box);
-    if(dir)directory(box);
-    else {
+    const tabs=["rice","line","printf","choose"];
+    if(mode==="path"){
+      summary.textContent="目录树与相对路径";
+      directory(box);
+    }else if(tabs.includes(mode)){
+      summary.textContent="缓冲与 I/O 选型";
       const bar=document.createElement("div"),content=document.createElement("div");
       bar.className="il-row il-mode";box.append(bar,content);
-      const pick=i=>(i?lines:rice)(content);
-      switcher(bar,["鲸鲸吃白饭","按行复制"],mode==="line"?1:0,pick);
-      pick(mode==="line"?1:0);
+      const pick=i=>[rice,lines,ioFlow.stdio,ioFlow.choose][i](content);
+      switcher(bar,["鲸鲸吃白饭","按行复制","printf","选接口"],tabs.indexOf(mode),pick);
+      pick(tabs.indexOf(mode));
+    }else{
+      summary.textContent=["share","fork"].includes(mode)?"三表与文件共享":"Shell 重定向";
+      ioFlow.table(box,mode);
     }
     return el;
   }
